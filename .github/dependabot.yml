@@ -1,0 +1,30 @@
+# Dependencies are unpinned (>=), so upstream releases can break the project
+# without any change on our side. Once a month Dependabot opens one grouped
+# pull request per ecosystem; CI tests it (it touches dependency files, so the
+# full suite runs) and .github/workflows/dependabot-automerge.yml merges it
+# when CI passes.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      python-dependencies:
+        patterns: ["*"]
+
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      uv-lock:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
+        patterns: ["*"]

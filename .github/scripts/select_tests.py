@@ -14,8 +14,7 @@
 #   - anything else (dependencies, CI, conftest, references, presets...):
 #     the full suite. Unknown paths therefore never skip tests.
 #
-# `--all` selects the full suite without reading stdin (scheduled and
-# manual runs).
+# `--all` selects the full suite without reading stdin (manual runs).
 
 import ast
 import fnmatch

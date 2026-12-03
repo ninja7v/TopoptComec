@@ -37,12 +37,14 @@ uv run topoptcomec
 ```bash
 uv run topoptcomec -p ForceInverter_2D --preview
 ```
+
+<img width="600" alt="TopoptComec_cli" src="docs/images/cli.png" />
+
 #### Faster solver (optional, x86-64 only):
 ```bash
 uv sync --extra fast
 ```
 Installs [pypardiso](https://github.com/haasad/PyPardisoProject) (Intel MKL PARDISO), which is used automatically: several times faster in 2D, tens of times faster in 3D.
-<img width="600" alt="TopoptComec_cli" src="docs/images/cli.png" />
 
 ### 3. Create
 Tweak the parameters or choose a preset and hit "Create"!

@@ -4,20 +4,20 @@ name: CI
 # from the files the PR changes (see the rules at the top of that script):
 # documentation-only PRs run nothing, code changes run the test files that
 # import the changed modules, and anything else (dependencies, CI, test
-# fixtures, unknown files) runs the full suite. Scheduled and manual runs
-# always run the full suite.
+# fixtures, unknown files) runs the full suite. Pushes to main are selected the
+# same way, from the files of the pushed commit. Manual runs always run the
+# full suite. Dependency updates arrive as monthly
+# Dependabot pull requests (.github/dependabot.yml) and go through the same
+# checks.
 #
 # Make "CI result" the required status check: it always reports, and fails
 # when any job failed or was cancelled (skipped jobs count as passed).
 
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
-  schedule:
-    # Full run twice a month (1st and 15th): dependencies are unpinned (>=),
-    # so upstream releases can break the project without any change on our
-    # side.
-    - cron: "0 5 1,15 * *"
   workflow_dispatch:
 
 concurrency:
@@ -42,7 +42,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # The PR merge commit and its first parent (the base branch tip).
+          # The PR merge commit (or the commit pushed to main) and its first
+          # parent (the base branch tip, or main before the push).
           fetch-depth: 2
 
       - name: Select checks and tests
@@ -51,7 +52,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          if [ "$EVENT" = pull_request ]; then
+          if [ "$EVENT" != workflow_dispatch ]; then
             git diff --name-only --no-renames HEAD^1 HEAD \
               | python3 .github/scripts/select_tests.py >> "$GITHUB_OUTPUT"
           else
