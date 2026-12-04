@@ -40,7 +40,7 @@ jobs:
       cli_smoke: ${{ steps.select.outputs.cli_smoke }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # The PR merge commit (or the commit pushed to main) and its first
           # parent (the base branch tip, or main before the push).
@@ -65,10 +65,10 @@ jobs:
     if: needs.changes.outputs.lint == 'true'
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 
@@ -102,15 +102,15 @@ jobs:
       PYVISTA_OFF_SCREEN: "true"
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up headless rendering
-        uses: pyvista/setup-headless-display-action@v3
+        uses: pyvista/setup-headless-display-action@v5
         with:
           install-mesa3d-offscreen: true
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -152,10 +152,10 @@ jobs:
       FULL: ${{ needs.changes.outputs.full }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "${{ matrix.python-version }}"
           allow-prereleases: ${{ matrix.experimental || false }}
