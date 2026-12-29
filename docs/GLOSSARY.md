@@ -197,6 +197,23 @@ belong to the applied forces and artificial springs: in a linear analysis they
 grow with the input force, in a non-linear one they include `load_factor`.
 Rigid structures only report the input displacement.
 
+### Von Mises Stress
+
+A single number summarising the stress state of an element, to compare with the
+yield strength of the material. It is computed at the element centers from the
+displacements, with the strain and material law of the analysis (plane stress in
+2D), and is expressed in the unit of `E`. A thin hinge that is one or two
+elements wide bends more at its surface than at the element centers, so its real
+peak stress is higher.
+
+- **Gray elements**: their stress is scaled by the square root of the density.
+  Elements with a density of `0.5` or less are not shown.
+- **Point loads and supports**: the stress next to them grows with the
+  resolution, so `Max stress` is an indicator, not a design value. The colors of
+  the map saturate at the 99th percentile for the same reason.
+- **Force dependence**: unlike the optimized shape of a linear analysis, the
+  stress depends on the force magnitude and on the artificial springs.
+
 ## Project-Specific Terms
 
 ### Region

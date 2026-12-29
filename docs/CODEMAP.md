@@ -36,7 +36,8 @@ Quick map of the repository.
 - `optimizers.py`: optimization loops (single- and multi-material)
 - `initializers.py`: density initialization
 - `displacements.py`: displacement simulation
-- `analyzers.py`: result checks
+- `analyzers.py`: result checks and port displacements
+- `stress.py`: von Mises stress of a result
 - `post_processing.py`: density/displacement field rescaling
 
 ### `topoptcomec/update/`
@@ -70,6 +71,7 @@ Quick map of the repository.
 - `tests/test_initializers.py`: initializer behavior
 - `tests/test_displacements.py`: displacement behavior
 - `tests/test_analyzers.py`: analyzer behavior
+- `tests/test_stress.py`: von Mises stress and its map
 - `tests/test_exporters.py`: exporter behavior
 - `tests/test_presets_io.py`: presets file resolution (local / per-user / packaged)
 - `tests/test_parameter_validation.py`: GUI parameter validation

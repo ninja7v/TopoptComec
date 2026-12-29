@@ -10,6 +10,8 @@ from PySide6.QtGui import QColor
 
 from topoptcomec.core import preset_format
 from topoptcomec.core.grid import StructuredGrid
+from topoptcomec.core.stress import von_mises_stress
+from topoptcomec.exporters import add_stress_mesh, remove_stress_bar
 
 # pv.ImageData replaced pv.UniformGrid in PyVista 0.44
 ImageData = pv.ImageData if hasattr(pv, "ImageData") else pv.UniformGrid
@@ -535,7 +537,7 @@ class PlottingMixin:
             # goes through the full replot path, so reaching here means the
             # layer is genuinely invisible and no actor exists.
             return True
-        if self.xPhys is None:
+        if self.xPhys is None or self._stress_map_shown():
             return False
         nelx, nely, nelz = self.last_params["Dimensions"]["nelxyz"]
         if nelz > 0:
@@ -621,8 +623,9 @@ class PlottingMixin:
             pass
 
     def _remove_material_actor(self) -> None:
-        """Remove the material actor and forget its grid."""
+        """Remove the material actor (and its stress color bar) and its grid."""
         self._remove_actor(self._material_actor)
+        remove_stress_bar(self.plotter)
         self._material_actor = None
         self._material_grid = None
 
@@ -706,6 +709,15 @@ class PlottingMixin:
             if data_to_plot is None or data_to_plot.shape[-1] != nel:
                 return
 
+        # The stress map replaces the material colors of a finished result. It
+        # is always computed from the displayed result, so it cannot be stale.
+        if xPhys_data is None and self._stress_map_shown():
+            self._remove_material_actor()
+            self._material_actor = add_stress_mesh(
+                self.plotter, self._stress(), [nelx, nely, nelz]
+            )
+            return
+
         # Detect multi-material: shape (n_mat, nel)
         is_multi: bool = data_to_plot.ndim == 2
 
@@ -713,6 +725,24 @@ class PlottingMixin:
             self._plot_material_3d(data_to_plot, nelx, nely, nelz, is_multi)
         else:
             self._plot_material_2d(data_to_plot, nelx, nely, is_multi)
+
+    def _stress_map_shown(self) -> bool:
+        """Whether the stress map is requested and a valid result exists."""
+        return (
+            self.analysis_widget.stress_map_cb.isChecked()
+            and self.xPhys_valid
+            and self.u is not None
+        )
+
+    def _stress(self) -> np.ndarray:
+        """Von Mises stress of the current result (NaN outside the material)."""
+        return von_mises_stress(
+            self.u,
+            self.xPhys,
+            self.last_params["Dimensions"],
+            self.last_params["Materials"],
+            self.last_params["Optimizer"],
+        )
 
     def _plot_material_2d(self, data: np.ndarray, nelx: int, nely: int, is_multi: bool):
         """

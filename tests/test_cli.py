@@ -321,6 +321,14 @@ def test_run_cli_analysis_flag(tmp_path, capsys):
     assert "Input displacement: " in capsys.readouterr().out
 
 
+def test_run_cli_stress_flag(tmp_path):
+    """-s saves the stress map next to the exports."""
+    presets_file, out_dir = _prepare(tmp_path, _tiny_preset(n_it=30))
+    with patch.object(sys, "argv", _argv(presets_file, out_dir, "-f", "png", "-s")):
+        run_cli()
+    assert (out_dir / "Tiny_stress.png").is_file()
+
+
 def test_run_cli_displacement_flag(tmp_path):
     """-d runs the displacement simulation."""
     presets_file, out_dir = _prepare(tmp_path, _tiny_preset())

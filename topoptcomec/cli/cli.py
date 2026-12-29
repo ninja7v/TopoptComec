@@ -19,6 +19,7 @@ import numpy.typing as npt
 from topoptcomec import exporters, result_cache
 from topoptcomec.core import analyzers, optimizers
 from topoptcomec.core.displacements import combine_load_case_displacements
+from topoptcomec.core.stress import von_mises_stress
 from topoptcomec.parameter_check import ParameterCheck
 from topoptcomec.presets_io import (
     load_presets,
@@ -301,6 +302,27 @@ def _load_or_run_optimization(
         return None, None, f"Optimization failed: {e}"
 
 
+def _stress(params: dict, xPhys: FloatArray, u: FloatArray) -> FloatArray:
+    """Von Mises stress of a result (NaN outside the material)."""
+    return von_mises_stress(
+        u, xPhys, params["Dimensions"], params["Materials"], params["Optimizer"]
+    )
+
+
+def _save_stress_map(
+    preset_name: str, params: dict, xPhys: FloatArray, u: FloatArray, output_dir: str
+) -> str | None:
+    """Save ``<preset>_stress.png``; return an error message if it failed."""
+    filename = str(Path(output_dir) / f"{preset_name}_stress.png")
+    success, error = exporters.save_stress_as_png(
+        _stress(params, xPhys, u), params["Dimensions"]["nelxyz"], filename
+    )
+    if not success:
+        return f"Stress map failed: {error}"
+    print(f"[{preset_name}] Saved {filename}")
+    return None
+
+
 def _run_analysis(
     preset_name: str,
     params: dict,
@@ -337,6 +359,8 @@ def _run_analysis(
         performance = analyzers.measure_performance(
             u, params["Dimensions"], params["Forces"]
         )
+        stress = _stress(params, xPhys, u)
+        max_stress = np.nanmax(stress) if np.any(np.isfinite(stress)) else None
     except Exception as e:  # noqa: BLE001
         return f"Analysis failed: {e}"
 
@@ -356,6 +380,7 @@ def _run_analysis(
         ("Input displacement", performance.input_displacement),
         ("Output displacement", performance.output_displacement),
         ("Displacement ratio (output/input)", performance.displacement_ratio),
+        ("Max stress (von Mises)", max_stress),
     ):
         if value is not None:
             print(f"{label}: {value:.3g}")
@@ -479,6 +504,7 @@ def _run_single_preset(
     verbose: bool = False,
     output_dir: str = "results",
     restart_from: str | None = None,
+    stress_map: bool = False,
 ) -> tuple[str, str | None]:
     """
     Execute a single preset from the CLI workflow.
@@ -509,6 +535,8 @@ def _run_single_preset(
     restart_from : str, optional
         Density-field npz used as the starting point (implies initialization
         from a result, ``init_type == 3``).
+    stress_map : bool, optional
+        Whether to save an image of the von Mises stress.
 
     Returns
     -------
@@ -554,6 +582,11 @@ def _run_single_preset(
 
     if analysis and u is not None:
         error = _run_analysis(preset_name, params, xPhys, u, verbose)
+        if error:
+            return preset_name, error
+
+    if stress_map and u is not None:
+        error = _save_stress_map(preset_name, params, xPhys, u, base_dir)
         if error:
             return preset_name, error
 
@@ -674,6 +707,12 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         help="Run quick analysis on the optimized result and print it to the terminal",
     )
     parser.add_argument(
+        "-s",
+        "--stress",
+        action="store_true",
+        help="Save a map of the von Mises stress as <preset>_stress.png",
+    )
+    parser.add_argument(
         "-d",
         "--displacement",
         action="store_true",
@@ -786,6 +825,7 @@ def run_cli() -> None:
             analysis=args.analysis,
             run_disp=args.displacement,
             save_frames=args.intermediate,
+            stress_map=args.stress,
             preview=args.preview,
             verbose=args.verbose,
             output_dir=args.output,
@@ -819,6 +859,7 @@ def run_cli() -> None:
                     analysis=args.analysis,
                     run_disp=args.displacement,
                     save_frames=args.intermediate,
+                    stress_map=args.stress,
                     preview=args.preview,
                     verbose=args.verbose,
                     output_dir=args.output,

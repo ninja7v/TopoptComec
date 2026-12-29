@@ -1607,6 +1607,23 @@ class AnalysisWidget(QWidget):
             "Above 1, the mechanism amplifies the motion."
         )
         layout.addWidget(self.displacement_ratio_result, 5, 1)
+        # Stress
+        layout.addWidget(QLabel("Max stress:"), 6, 0)
+        self.max_stress_result = QLabel("-")
+        self.max_stress_result.setToolTip(
+            "Largest von Mises stress, in the unit of E.\n"
+            "It is often reached next to a point load or a support, where it\n"
+            "depends on the resolution: use the map to compare regions."
+        )
+        layout.addWidget(self.max_stress_result, 6, 1)
+        self.stress_map_cb = QCheckBox("Show stress map")
+        self.stress_map_cb.setToolTip(
+            "Color the material by von Mises stress, on the undeformed shape.\n"
+            "The darkest color covers the 1% most stressed elements.\n"
+            "Available after an analysis."
+        )
+        self.stress_map_cb.setEnabled(False)
+        layout.addWidget(self.stress_map_cb, 7, 0, 1, 2)
         #: Every result label, reset together when the parameters change.
         self.results = (
             self.checkerboard_result,
@@ -1615,6 +1632,7 @@ class AnalysisWidget(QWidget):
             self.input_displacement_result,
             self.output_displacement_result,
             self.displacement_ratio_result,
+            self.max_stress_result,
         )
         for result in self.results:
             result.setObjectName("resultValue")
@@ -1632,7 +1650,20 @@ class AnalysisWidget(QWidget):
         self.button_stack.addWidget(self.stop_analysis_button)
         self.button_stack_widget = QWidget()
         self.button_stack_widget.setLayout(self.button_stack)
-        layout.addWidget(self.button_stack_widget, 6, 0, 1, 2)
+        layout.addWidget(self.button_stack_widget, 8, 0, 1, 2)
+
+    def reset_results(self) -> None:
+        """Forget the results of the previous analysis."""
+        for result in self.results:
+            result.setText("-")
+            result.setProperty("resultState", "")
+            result.style().unpolish(result)
+            result.style().polish(result)
+        # Hide the stress map until the next analysis; the caller replots.
+        self.stress_map_cb.blockSignals(True)
+        self.stress_map_cb.setChecked(False)
+        self.stress_map_cb.blockSignals(False)
+        self.stress_map_cb.setEnabled(False)
 
     @staticmethod
     def _port_label(port: str, object_name: str) -> QHBoxLayout:

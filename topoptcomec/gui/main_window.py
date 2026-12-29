@@ -43,7 +43,7 @@ from topoptcomec.update import UpdateCheck, UpdatePlan, UpdateResult
 
 from .icons import icons
 from .parameter_manager import ParameterManagerMixin
-from .plotting import PlottingMixin
+from .plotting import LAYER_MATERIAL, PlottingMixin
 from .themes import DARK_THEME_STYLESHEET, LIGHT_THEME_STYLESHEET
 from .widgets import (
     AnalysisWidget,
@@ -364,6 +364,7 @@ class MainWindow(QMainWindow, PlottingMixin, ParameterManagerMixin):
             False
         )  # Disabled until a result is ready
         self.analysis_widget.run_analysis_button.clicked.connect(self._run_analysis)
+        self.analysis_widget.stress_map_cb.toggled.connect(self._on_stress_map_toggled)
         self.analysis_widget.stop_analysis_button.clicked.connect(self._stop_analysis)
         return section
 
@@ -469,6 +470,7 @@ class MainWindow(QMainWindow, PlottingMixin, ParameterManagerMixin):
             return
 
         self.xPhys_valid = False
+        self.analysis_widget.reset_results()
 
         if self.is_displaying_deformation or self.last_displayed_frame_data is not None:
             self._reset_displacement_view()
@@ -952,6 +954,10 @@ class MainWindow(QMainWindow, PlottingMixin, ParameterManagerMixin):
                 (aw.displacement_ratio_result, performance.displacement_ratio),
             ):
                 label.setText("-" if value is None else f"{value:.3g}")
+            stress = self._stress()
+            if np.any(np.isfinite(stress)):
+                aw.max_stress_result.setText(f"{np.nanmax(stress):.3g}")
+                aw.stress_map_cb.setEnabled(True)
         self.status_bar.showMessage("Analysis finished successfully.", 5000)
         self.progress_bar.setVisible(False)
         self.footer.create_button.setEnabled(True)
@@ -962,6 +968,16 @@ class MainWindow(QMainWindow, PlottingMixin, ParameterManagerMixin):
         self.displacement_widget.run_disp_button.setEnabled(True)
         self.footer.create_button.setEnabled(True)
         self._finalize_worker()
+
+    def _on_stress_map_toggled(self, checked: bool) -> None:
+        """Switch between the material and the stress colors."""
+        if isinstance(self.worker, DisplacementWorker):
+            return  # Frames are being drawn: applied when the view is reset
+        if checked and self.is_displaying_deformation:
+            # The map belongs to the undeformed shape.
+            self._reset_displacement_view()
+        else:
+            self.replot_partial(LAYER_MATERIAL)
 
     def _handle_analysis_error(self, error_msg: str) -> None:
         """Handles any errors that occur during analysis."""
@@ -1509,6 +1525,7 @@ class MainWindow(QMainWindow, PlottingMixin, ParameterManagerMixin):
         threshold = 0.5
 
         self.xPhys = np.where(self.xPhys > threshold, 1.0, 0.0)
+        self.analysis_widget.reset_results()  # they describe the previous design
         self.last_successful_xPhys = (
             self.xPhys.copy() if self.xPhys is not None else None
         )

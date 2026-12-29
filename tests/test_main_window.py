@@ -10,7 +10,9 @@ from PIL import Image
 from PySide6.QtWidgets import QCheckBox
 
 from topoptcomec.core.analyzers import measure_performance
+from topoptcomec.exporters import STRESS_BAR_TITLE
 from topoptcomec.gui.main_window import MainWindow
+from topoptcomec.gui.workers import DisplacementWorker
 
 
 @pytest.fixture(autouse=True)
@@ -568,6 +570,45 @@ def test_handle_analysis_finished(qt_app):
     assert window.analysis_widget.watertight_result.text() == "no"
     assert window.analysis_widget.threshold_result.text() == "yes"
     assert window.footer.create_button.isEnabled()
+    window.close()
+
+
+def test_stress_map_follows_the_result(qt_app):
+    """The map needs an analysis, replaces the material and never goes stale."""
+    window: MainWindow = MainWindow()
+    checkbox = window.analysis_widget.stress_map_cb
+    assert not checkbox.isEnabled()
+
+    nelx, nely, nelz = window.last_params["Dimensions"]["nelxyz"]
+    n_mat = len(window.last_params["Materials"]["E"])
+    nel = nelx * nely * max(1, nelz)
+    nodes = (nelx + 1) * (nely + 1) * (nelz + 1)
+    window.xPhys = np.ones(nel) if n_mat == 1 else np.full((n_mat, nel), 1 / n_mat)
+    window.u = np.random.default_rng(0).random(nodes * (3 if nelz else 2))
+    window.xPhys_valid = True
+    window._handle_analysis_finished((False, True, True))
+    assert float(window.analysis_widget.max_stress_result.text()) > 0
+    assert checkbox.isEnabled()
+
+    checkbox.setChecked(True)
+    assert STRESS_BAR_TITLE in window.plotter.scalar_bars
+    checkbox.setChecked(False)
+    assert STRESS_BAR_TITLE not in window.plotter.scalar_bars
+
+    # During a movement, the frames keep the view until it is reset.
+    window.worker = DisplacementWorker(window.last_params, window.xPhys, window.u)
+    window.is_displaying_deformation = True
+    checkbox.setChecked(True)
+    assert window.is_displaying_deformation
+    window.worker = None
+    window._reset_displacement_view()
+    assert STRESS_BAR_TITLE in window.plotter.scalar_bars
+
+    window._on_binarize_clicked()  # another design: a new analysis is needed
+    assert STRESS_BAR_TITLE not in window.plotter.scalar_bars
+    assert not checkbox.isChecked()
+    assert not checkbox.isEnabled()
+    assert window.analysis_widget.max_stress_result.text() == "-"
     window.close()
 
 

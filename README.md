@@ -16,6 +16,7 @@ None of the existing competing solutions combine all of these features in a sing
 - 🌀 **Linear *and* non-linear analysis** — Optimize for small or large displacements.
 - 🚀 **Fast, like really fast** — Designed for performance, not academic demos.
 - 🧪 **Flexible** — Tons of parameters to tweak → infinite design possibilities.
+- 🔍 **Built-in analysis** — Check printability, measure displacements and see where stress concentrates.
 - 🍰 **Easy to use** — Intuitive GUI *and* CLI, piece of cake to use.
 - 🔓 **Open source** — Transparent, extensible. No black boxes.
 

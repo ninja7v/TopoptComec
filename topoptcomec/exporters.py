@@ -36,6 +36,14 @@ _ImageData = pv.ImageData if hasattr(pv, "ImageData") else pv.UniformGrid
 _VOXEL_OPACITY_MIN = 0.4
 _VOXEL_OPACITY_MAX = 0.95
 
+#: Stress colors: one hue, from light (low) to dark (high), on white.
+_STRESS_COLORS = ["#fdc692", "#fd9243", "#e5590a", "#a63603", "#5a1d02"]
+STRESS_BAR_TITLE = "Von Mises stress"
+_STRESS_TITLE_ACTOR = "stress_title"
+#: Percentile at which the stress colors saturate: the few elements around
+#: point loads and supports would otherwise wash out the whole map.
+_STRESS_PERCENTILE = 99
+
 _GIF_MAX_WIDTH = 800
 _GIF_FRAME_MS = 150
 _GIF_LAST_FRAME_MS = 1500
@@ -300,6 +308,142 @@ def save_as_png(
             plotter.view_xy()
             plotter.enable_parallel_projection()
 
+        plotter.screenshot(filename, scale=2)
+        return True, None
+    except Exception as e:  # noqa: BLE001
+        return False, str(e)
+    finally:
+        if plotter is not None:
+            plotter.close()
+
+
+def _stress_lookup_table(limit: float) -> pv.LookupTable:
+    """Smooth gradient through the stress colors, from 0 to ``limit``."""
+    stops = np.array([_hex_to_rgb_int(color) for color in _STRESS_COLORS])
+    positions = np.linspace(0, len(stops) - 1, 256)
+    rgba = np.full((256, 4), 255, dtype=np.uint8)
+    for channel in range(3):
+        rgba[:, channel] = np.interp(
+            positions, np.arange(len(stops)), stops[:, channel]
+        ).round()
+    table = pv.LookupTable()
+    table.values = rgba
+    table.scalar_range = (0.0, limit)
+    table.nan_color = "white"
+    return table
+
+
+def add_stress_mesh(
+    plotter: pv.Plotter, stress: FloatArray, nelxyz: list[int]
+) -> pv.Actor | None:
+    """
+    Draw a stress field with its color bar (shared by the GUI and the CLI).
+
+    Parameters
+    ----------
+    plotter : pv.Plotter
+        Scene to draw in.
+    stress : FloatArray
+        Stress per element, shape (nel,); NaN elements are not drawn.
+    nelxyz : list[int]
+        Number of elements in [x, y, z] directions.
+
+    Returns
+    -------
+    pv.Actor | None
+        The mesh, or None when there is no material to draw.
+    """
+    visible = np.isfinite(stress)
+    if not np.any(visible):
+        return None
+    nx, ny, nz = nelxyz
+    structured = StructuredGrid(nx, ny, max(0, nz))
+    if nz > 0:
+        points = pv.PolyData(structured.element_centers()[visible])
+        points.point_data["stress"] = stress[visible]
+        mesh = points.glyph(geom=pv.Cube(), orient=False, scale=False, factor=1.0)
+    else:
+        mesh = _ImageData(dimensions=(nx + 1, ny + 1, 1))
+        mesh.cell_data["stress"] = structured.to_vtk_cell_order(stress)
+    limit = float(np.percentile(stress[visible], _STRESS_PERCENTILE))
+    actor = plotter.add_mesh(
+        mesh,
+        scalars="stress",
+        cmap=_stress_lookup_table(limit or 1.0),
+        lighting=nz > 0,
+        ambient=0.7,  # soft shadows: a dark face must mean a high stress
+        diffuse=0.3,
+        name="material",
+        reset_camera=False,
+        render=False,
+        scalar_bar_args={
+            "title": STRESS_BAR_TITLE,
+            "color": "black",
+            "fmt": "%.2g",
+            "n_labels": 3,
+            "label_font_size": 12,
+            "vertical": False,
+            "position_x": 0.19,
+            "position_y": 0.01,
+            "width": 0.27,
+            "height": 0.045,
+        },
+    )
+    # A thin bar at the bottom left, clear of the dimensions (in 3D, the lowest
+    # corner of the domain is centered). VTK can only write its title above it:
+    # replace it by a text on its left.
+    plotter.scalar_bars[STRESS_BAR_TITLE].SetTitle("")
+    title = plotter.add_text(
+        STRESS_BAR_TITLE,
+        position=(0.18, 0.012),
+        viewport=True,
+        font_size=9,
+        color="black",
+        name=_STRESS_TITLE_ACTOR,
+        render=False,
+    )
+    title.prop.justification_horizontal = "right"
+    return actor
+
+
+def remove_stress_bar(plotter: pv.Plotter) -> None:
+    """Remove the color bar drawn by :func:`add_stress_mesh`, if any."""
+    if STRESS_BAR_TITLE in plotter.scalar_bars:
+        plotter.remove_scalar_bar(STRESS_BAR_TITLE, render=False)
+        plotter.remove_actor(_STRESS_TITLE_ACTOR, render=False)
+
+
+def save_stress_as_png(
+    stress: FloatArray, nelxyz: list[int], filename: str
+) -> tuple[bool, str | None]:
+    """
+    Saves a stress map as a .png image using PyVista off-screen rendering.
+
+    Parameters
+    ----------
+    stress : FloatArray
+        Stress per element, shape (nel,); NaN elements are not drawn.
+    nelxyz : list[int]
+        Number of elements in [x, y, z] directions.
+    filename : str
+        Output file path.
+
+    Returns
+    -------
+    tuple[bool, str | None]
+        (success, error_message) - True if successful, error string otherwise.
+    """
+    plotter: pv.Plotter | None = None
+    try:
+        plotter = pv.Plotter(off_screen=True)
+        plotter.set_background("white")
+        if add_stress_mesh(plotter, stress, nelxyz) is None:
+            return False, "the design contains no material"
+        if nelxyz[2] > 0:
+            plotter.view_isometric()
+        else:
+            plotter.view_xy()
+            plotter.enable_parallel_projection()
         plotter.screenshot(filename, scale=2)
         return True, None
     except Exception as e:  # noqa: BLE001

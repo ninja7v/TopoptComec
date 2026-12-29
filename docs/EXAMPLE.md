@@ -40,6 +40,14 @@ They are saved as `results/Gripper_2D/Gripper_2D_creation.gif` and
 result loaded from the cache has no creation frames. In the GUI, select a preset
 and check **Save frames** before clicking Create or Move.
 
+Print the analysis and save a stress map (`results/Gripper_2D_stress.png`):
+
+```bash
+topoptcomec -p Gripper_2D -a -s
+```
+
+In the GUI, click **Analyze**, then check **Show stress map**.
+
 Threshold before export:
 
 ```bash
