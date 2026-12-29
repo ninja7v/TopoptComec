@@ -76,6 +76,8 @@ exit codes, and manual update steps.
 ### Export
 Once you’re happy with your mechanism, export it for visualization in ParaView or for refinement in your favorite CAD software.
 
+Select a preset and check "Save frames" (CLI: `-d -i`) to also get animated GIFs of your mechanism taking shape and moving.
+
 ## 📖Wiki
 The interface should feel intuitive, but you’ll find detailed visual explanations in the [Wiki](https://github.com/ninja7v/TopoptComec/wiki).
 

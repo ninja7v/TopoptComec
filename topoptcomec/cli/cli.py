@@ -152,6 +152,39 @@ def _resolve_starting_field(
     return None, None, None
 
 
+def _save_frame(
+    xPhys: FloatArray, params: dict, folder: Path, iteration: int, frames: list[str]
+) -> None:
+    """Save a frame as ``<folder>/<folder name>_<iteration>.png`` and list it."""
+    folder.mkdir(parents=True, exist_ok=True)
+    filename = str(folder / f"{folder.name}_{iteration}.png")
+    success, error = exporters.save_as_png(
+        xPhys,
+        params["Dimensions"]["nelxyz"],
+        filename,
+        params.get("Materials", {}).get("color", None),
+        fixed_view=True,
+    )
+    if not success:
+        print(f"Error saving {filename}: {error}")
+    elif filename not in frames:  # the final design reuses the last iteration
+        frames.append(filename)
+
+
+def _save_animation(
+    preset_name: str, folder: Path, frames: list[str], back_and_forth: bool = False
+) -> None:
+    """Assemble the frames of this run into ``<folder>.gif``, next to the folder."""
+    if len(frames) < 2:
+        return
+    filename = str(folder.with_name(f"{folder.name}.gif"))
+    success, error = exporters.save_as_gif(frames, filename, back_and_forth)
+    if success:
+        print(f"[{preset_name}] Saved {filename}")
+    else:
+        print(f"[{preset_name}] Error saving {filename}: {error}")
+
+
 def _load_or_run_optimization(
     preset_name: str,
     params: dict,
@@ -213,6 +246,8 @@ def _load_or_run_optimization(
     nelxyz: list[int] = params["Dimensions"]["nelxyz"]
     loss_history: list[tuple[int, float]] = []
     last_change: list[float] = [1.0]
+    frames_folder: Path = Path(base_dir) / preset_name / f"{preset_name}_creation"
+    frames: list[str] = []
 
     def progress_callback(
         iteration: int, objective: float, change: float, xPhys_frame: FloatArray
@@ -226,13 +261,7 @@ def _load_or_run_optimization(
             else:
                 loss_history.append((iteration, objective))
         if save_frames:
-            folder: Path = Path(base_dir) / preset_name / f"{preset_name}_creation"
-            folder.mkdir(parents=True, exist_ok=True)
-            filename: Path = folder / f"{preset_name}_creation_{iteration}.png"
-            colors: list[str] | None = params.get("Materials", {}).get("color", None)
-            exporters.save_as_png(
-                xPhys_frame, params["Dimensions"]["nelxyz"], str(filename), colors
-            )
+            _save_frame(xPhys_frame, params, frames_folder, iteration, frames)
         return False
 
     optimizer_params["progress_callback"] = progress_callback
@@ -245,6 +274,7 @@ def _load_or_run_optimization(
         xPhys, u = optimizers.optimize(
             **optimizer_params, multimaterial=is_multimaterial, verbose=verbose
         )
+        _save_animation(preset_name, frames_folder, frames)
 
         if not result_cache.has_structure(xPhys):
             return (
@@ -370,6 +400,8 @@ def _run_displacement(
 
     try:
         disp_iter: int = 0
+        folder = Path(base_dir) / preset_name / f"{preset_name}_displacement"
+        frames: list[str] = []
 
         def disp_callback(iteration: int) -> bool:
             nonlocal disp_iter
@@ -380,17 +412,8 @@ def _run_displacement(
             params, xPhys, disp_callback
         ):
             if save_frames:
-                folder: Path = (
-                    Path(base_dir) / preset_name / f"{preset_name}_displacement"
-                )
-                folder.mkdir(parents=True, exist_ok=True)
-                filename: Path = folder / f"{preset_name}_displacement_{disp_iter}.png"
-                colors: list[str] | None = params.get("Materials", {}).get(
-                    "color", None
-                )
-                exporters.save_as_png(
-                    frame_data, params["Dimensions"]["nelxyz"], str(filename), colors
-                )
+                _save_frame(frame_data, params, folder, disp_iter, frames)
+        _save_animation(preset_name, folder, frames, back_and_forth=True)
     except Exception as e:  # noqa: BLE001
         return f"Displacement failed: {e}"
 
@@ -660,7 +683,10 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         "-i",
         "--intermediate",
         action="store_true",
-        help="Save intermediate frames for both optimization and displacement",
+        help=(
+            "Save intermediate frames for both optimization and displacement, "
+            "and an animated GIF of each"
+        ),
     )
     parser.add_argument(
         "--preview",

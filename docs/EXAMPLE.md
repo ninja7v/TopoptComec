@@ -29,6 +29,17 @@ Export only PNG:
 topoptcomec -p ForceInverter_2D -f png
 ```
 
+Save animated GIFs of the optimization and of the mechanism moving:
+
+```bash
+topoptcomec -p Gripper_2D -d -i
+```
+
+They are saved as `results/Gripper_2D/Gripper_2D_creation.gif` and
+`Gripper_2D_displacement.gif`, next to folders with every frame as a PNG. A
+result loaded from the cache has no creation frames. In the GUI, select a preset
+and check **Save frames** before clicking Create or Move.
+
 Threshold before export:
 
 ```bash

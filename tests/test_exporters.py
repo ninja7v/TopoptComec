@@ -5,6 +5,7 @@
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 
 from topoptcomec import exporters
 
@@ -157,3 +158,35 @@ def test_stl_keeps_diagonally_touching_voxels_connected(tmp_path):
         / 6
     )
     assert volume > 0, "normals must point outwards"
+
+
+def test_gif_animation(tmp_path):
+    """Frames share one size, loop forever, and can play back and forth."""
+    frames = []
+    for i, size in enumerate([(1600, 800), (1600, 800), (1000, 700)]):
+        frames.append(str(tmp_path / f"{i}.png"))
+        Image.new("RGB", size, (80 * i, 0, 0)).save(frames[-1])
+
+    for back_and_forth, expected in ((False, [0, 80, 160]), (True, [0, 80, 160, 80])):
+        gif = tmp_path / "animation.gif"
+        assert exporters.save_as_gif(frames, str(gif), back_and_forth) == (True, None)
+        with Image.open(gif) as image:
+            assert image.size == (800, 400)
+            assert image.info["loop"] == 0
+            reds = []
+            for index in range(image.n_frames):
+                image.seek(index)
+                reds.append(image.convert("RGB").getpixel((0, 0))[0])
+        assert reds == expected
+
+
+def test_gif_needs_two_readable_frames(tmp_path):
+    """Problems are reported like in the other exporters, without a file."""
+    gif = tmp_path / "animation.gif"
+    frame = tmp_path / "0.png"
+    Image.new("RGB", (10, 10)).save(frame)
+    for frames in ([str(frame)], [str(frame), str(tmp_path / "missing.png")]):
+        success, error = exporters.save_as_gif(frames, str(gif))
+        assert not success
+        assert error
+    assert not gif.exists()

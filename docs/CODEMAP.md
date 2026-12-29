@@ -18,7 +18,7 @@ Quick map of the repository.
 
 ### `topoptcomec/`
 - `__main__.py`: application entry point (console script target)
-- `exporters.py`: PNG, STL, VTI, 3MF export (shared by GUI and CLI)
+- `exporters.py`: PNG, GIF, STL, VTI, 3MF export (shared by GUI and CLI)
 - `parameter_check.py`: `ParameterCheck` class, parameter validation (shared)
 - `time_estimation.py`: `TimeEstimation` class, runtime estimation (shared)
 - `presets_io.py`: preset layers (built-in / per-user / local), merge and user save

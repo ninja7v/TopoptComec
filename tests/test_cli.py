@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
+from PIL import Image
 
 from topoptcomec.cli.cli import _params_hash, run_cli
 from topoptcomec.cli.cli_preview import (
@@ -330,6 +331,24 @@ def test_run_cli_displacement_flag(tmp_path):
         mock_disp.return_value = [np.zeros(96)]
         run_cli()
     mock_disp.assert_called_once()
+
+
+def test_run_cli_saves_animations_of_this_run_only(tmp_path):
+    """-d -i assembles the frames of the run, not leftovers of a longer one."""
+    preset = _tiny_preset()
+    preset["Displacement"]["disp_iterations"] = 2
+    presets_file, out_dir = _prepare(tmp_path, preset)
+    stale = out_dir / "Tiny" / "Tiny_creation" / "Tiny_creation_99.png"
+    stale.parent.mkdir(parents=True)
+    stale.write_bytes(b"not an image")
+    with patch.object(
+        sys, "argv", _argv(presets_file, out_dir, "-f", "png", "-d", "-i")
+    ):
+        run_cli()
+
+    for stage in ("creation", "displacement"):
+        with Image.open(out_dir / "Tiny" / f"Tiny_{stage}.gif") as image:
+            assert image.is_animated
 
 
 def test_run_cli_restart_from(tmp_path):

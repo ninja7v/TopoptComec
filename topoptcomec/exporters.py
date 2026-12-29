@@ -7,12 +7,14 @@ from __future__ import annotations
 import csv
 import ctypes
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
 import pyvista as pv
 import vtk
+from PIL import Image
 from stl import mesh
 from vtk.util.numpy_support import get_vtk_array_type, numpy_to_vtk
 
@@ -33,6 +35,10 @@ _ImageData = pv.ImageData if hasattr(pv, "ImageData") else pv.UniformGrid
 
 _VOXEL_OPACITY_MIN = 0.4
 _VOXEL_OPACITY_MAX = 0.95
+
+_GIF_MAX_WIDTH = 800
+_GIF_FRAME_MS = 150
+_GIF_LAST_FRAME_MS = 1500
 
 
 def _hex_to_rgb_int(color: str) -> tuple[int, int, int]:
@@ -216,7 +222,11 @@ def _triangle_material_indices(
 
 
 def save_as_png(
-    xPhys: FloatArray, nelxyz: list[int], filename: str, colors: list[str] | None = None
+    xPhys: FloatArray,
+    nelxyz: list[int],
+    filename: str,
+    colors: list[str] | None = None,
+    fixed_view: bool = False,
 ) -> tuple[bool, str | None]:
     """
     Saves the density field as a .png image using PyVista off-screen rendering.
@@ -231,6 +241,10 @@ def save_as_png(
         Output file path.
     colors : list[str] | None
         Optional color list for multi-material visualization.
+    fixed_view : bool
+        Frame the whole 3D domain instead of the visible material, so that the
+        camera stays still across the frames of an animation. 2D images always
+        show the whole domain.
 
     Returns
     -------
@@ -270,6 +284,9 @@ def save_as_png(
                 glyphs = poly.glyph(geom=cube, orient=False, scale=False, factor=1.0)
                 plotter.add_mesh(glyphs, scalars="colors", rgb=True)
             plotter.view_isometric()
+            if fixed_view:
+                plotter.reset_camera(bounds=(0, nx, 0, ny, 0, nz))
+                plotter.camera.zoom(0.9)  # the default framing cuts the corners
         else:
             elem_colors = _compute_element_colors(xPhys, is_multi, colors)
             # Element ordering: app uses idx = y + x*nely, VTK uses x-fastest
@@ -290,6 +307,64 @@ def save_as_png(
     finally:
         if plotter is not None:
             plotter.close()
+
+
+def save_as_gif(
+    frames: list[str], filename: str, back_and_forth: bool = False
+) -> tuple[bool, str | None]:
+    """
+    Assembles image files into an endlessly looping .gif animation.
+
+    Parameters
+    ----------
+    frames : list[str]
+        Image files, in display order. They are scaled down to a common size
+        suitable for sharing.
+    filename : str
+        Output file path.
+    back_and_forth : bool
+        Play the frames forwards then backwards. Otherwise the last frame is
+        held before the animation restarts.
+
+    Returns
+    -------
+    tuple[bool, str | None]
+        (success, error_message) - True if successful, error string otherwise.
+    """
+    try:
+        if len(frames) < 2:
+            return False, "an animation needs at least two frames"
+        with Image.open(frames[0]) as first:
+            scale = min(1.0, _GIF_MAX_WIDTH / first.width)
+            size = (round(first.width * scale), round(first.height * scale))
+
+        def load(frame: str) -> Image.Image:
+            with Image.open(frame) as image:
+                # No dithering: it adds noise to flat colors and bloats the file.
+                return (
+                    image.convert("RGB").resize(size).quantize(dither=Image.Dither.NONE)
+                )
+
+        # Pillow releases the GIL in these steps: threads keep the GUI wait short.
+        with ThreadPoolExecutor() as pool:
+            images = list(pool.map(load, frames))
+
+        if back_and_forth:
+            images += images[-2:0:-1]
+        durations = [_GIF_FRAME_MS] * len(images)
+        if not back_and_forth:
+            durations[-1] = _GIF_LAST_FRAME_MS
+        images[0].save(
+            filename,
+            format="GIF",
+            save_all=True,
+            append_images=images[1:],
+            duration=durations,
+            loop=0,
+        )
+        return True, None
+    except Exception as e:  # noqa: BLE001
+        return False, str(e)
 
 
 def save_as_vti(

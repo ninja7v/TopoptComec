@@ -1526,7 +1526,10 @@ class OptimizerWidget(QWidget):
         form_layout.addRow("Load factor:", self.opt_load_factor)
 
         self.save_frames_cb = QCheckBox("Save frames")
-        self.save_frames_cb.setToolTip("Save intermediate optimization frames as PNG")
+        self.save_frames_cb.setToolTip(
+            "Save the optimization frames as PNG images and as an animated GIF, "
+            "in results/<preset>"
+        )
         form_layout.addRow(self.save_frames_cb)
 
         main_layout.addLayout(form_layout)
@@ -1683,7 +1686,10 @@ class DisplacementWidget(QWidget):
         # Bottom row with Checkbox and Button Stack
         row2_layout = QHBoxLayout()
         self.save_frames_cb = QCheckBox("Save frames")
-        self.save_frames_cb.setToolTip("Save intermediate displacement frames as PNG")
+        self.save_frames_cb.setToolTip(
+            "Save the displacement frames as PNG images and as an animated GIF, "
+            "in results/<preset>"
+        )
         row2_layout.addWidget(self.save_frames_cb, 1)
         self.button_stack = QStackedLayout()
         # Move button

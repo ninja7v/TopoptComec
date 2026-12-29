@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
+from PIL import Image
 from PySide6.QtWidgets import QCheckBox
 
 from topoptcomec.core.analyzers import measure_performance
@@ -588,6 +589,32 @@ def test_handle_displacement_finished(qt_app):
     window._handle_displacement_finished("Done")
     assert window.is_displaying_deformation is True
     assert window.footer.create_button.isEnabled()
+    window.close()
+
+
+def test_displacement_frames_become_an_animation(qt_app, tmp_path, monkeypatch):
+    """Saved frames are assembled once, when the run finishes."""
+    monkeypatch.chdir(tmp_path)
+    window: MainWindow = MainWindow()
+
+    def fake_screenshot(filename: str) -> None:
+        Image.new("RGB", (20, 10), (40 * window.progress_bar.value(), 0, 0)).save(
+            filename
+        )
+
+    window.progress_bar.setRange(0, 3)
+    with (
+        patch.object(window.preset.presets_combo, "currentText", return_value="P"),
+        patch.object(window, "_save_screenshot", fake_screenshot),
+    ):
+        for iteration in (0, 1, 2, 2):
+            window.progress_bar.setValue(iteration)
+            window._save_frame("displacement")
+        window._handle_displacement_finished("Done")
+
+    with Image.open(tmp_path / "results" / "P" / "P_displacement.gif") as image:
+        assert image.n_frames == 4  # 0, 1, 2, then back to 1
+    assert window._saved_frames == []
     window.close()
 
 

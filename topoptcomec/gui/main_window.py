@@ -89,6 +89,8 @@ class MainWindow(QMainWindow, PlottingMixin, ParameterManagerMixin):
         self.last_params: dict = {}
         self.current_theme: str = "dark"
         self.loss_history: list[tuple[int, float]] = []
+        #: Frame images saved by the current run, assembled into a GIF at its end.
+        self._saved_frames: list[str] = []
         #: Last density change reported by the optimizer (for the convergence
         #: warning when the iteration limit is reached).
         self._last_change: float = 1.0
@@ -497,6 +499,7 @@ class MainWindow(QMainWindow, PlottingMixin, ParameterManagerMixin):
         self.last_params = self._gather_parameters()
         self.last_params["current_xPhys"] = getattr(self, "last_successful_xPhys", None)
         self.loss_history = []
+        self._saved_frames = []
         self.worker = OptimizerWorker(self.last_params)
         self.worker.progress.connect(self._update_optimization_progress)
         self.worker.frameReady.connect(self._update_optimization_plot)
@@ -559,15 +562,34 @@ class MainWindow(QMainWindow, PlottingMixin, ParameterManagerMixin):
         self._render()
 
         if self.optimizer_widget.save_frames_cb.isChecked():
-            preset_name = self.preset.presets_combo.currentText()
-            if preset_name and preset_name != "Select a preset...":
-                folder = os.path.join("results", preset_name, f"{preset_name}_creation")
-                os.makedirs(folder, exist_ok=True)
-                iteration = self.progress_bar.value()
-                filename = os.path.join(
-                    folder, f"{preset_name}_creation_{iteration}.png"
-                )
-                self._save_screenshot(filename)
+            self._save_frame("creation")
+
+    def _save_frame(self, stage: str) -> None:
+        """Save the current view as a frame of ``stage`` when a preset is selected."""
+        preset_name = self.preset.presets_combo.currentText()
+        if not preset_name or preset_name == "Select a preset...":
+            return
+        folder = os.path.join("results", preset_name, f"{preset_name}_{stage}")
+        os.makedirs(folder, exist_ok=True)
+        iteration = self.progress_bar.value()
+        filename = os.path.join(folder, f"{preset_name}_{stage}_{iteration}.png")
+        self._save_screenshot(filename)
+        if filename not in self._saved_frames:  # the final design is re-emitted
+            self._saved_frames.append(filename)
+
+    def _save_animation(self, back_and_forth: bool = False) -> None:
+        """Assemble the frames of the finished run into a GIF next to their folder."""
+        frames, self._saved_frames = self._saved_frames, []
+        if len(frames) < 2:
+            return
+        filename = f"{os.path.dirname(frames[0])}.gif"
+        success, error = exporters.save_as_gif(frames, filename, back_and_forth)
+        self.status_bar.showMessage(
+            f"Animation saved to {filename}"
+            if success
+            else f"Could not save the animation: {error}",
+            5000,
+        )
 
     def _handle_optimization_results(
         self, result: tuple[np.ndarray, np.ndarray]
@@ -595,6 +617,8 @@ class MainWindow(QMainWindow, PlottingMixin, ParameterManagerMixin):
         self.status_bar.showMessage(
             "Optimization stopped." if stopped else "Optimization finished.", 5000
         )
+        if ran_now:
+            self._save_animation()
         self.preset.setEnabled(True)
         self.footer.stop_button.hide()
         self.footer.create_button.show()
@@ -716,6 +740,7 @@ class MainWindow(QMainWindow, PlottingMixin, ParameterManagerMixin):
 
         self.is_displaying_deformation = True
         self.last_displayed_frame_data = None
+        self._saved_frames = []
         self.displacement_widget.button_stack.setCurrentWidget(
             self.displacement_widget.stop_disp_button
         )
@@ -813,17 +838,7 @@ class MainWindow(QMainWindow, PlottingMixin, ParameterManagerMixin):
         self._render()
 
         if self.last_params.get("Displacement", {}).get("save_frames", False):
-            preset_name = self.preset.presets_combo.currentText()
-            if preset_name and preset_name != "Select a preset...":
-                folder = os.path.join(
-                    "results", preset_name, f"{preset_name}_displacement"
-                )
-                os.makedirs(folder, exist_ok=True)
-                iteration = self.progress_bar.value()
-                filename = os.path.join(
-                    folder, f"{preset_name}_displacement_{iteration}.png"
-                )
-                self._save_screenshot(filename)
+            self._save_frame("displacement")
 
     def _on_displacement_preview_changed(self) -> None:
         """Refresh only the displacement-preview layer when the factor changes.
@@ -852,6 +867,7 @@ class MainWindow(QMainWindow, PlottingMixin, ParameterManagerMixin):
         self.displacement_widget.stop_disp_button.setEnabled(True)
         self.is_displaying_deformation = True
         self._finalize_worker()
+        self._save_animation(back_and_forth=True)
 
     def _handle_displacement_error(self, error_msg: str) -> None:
         """Handles any errors that occur during displacement computation."""
