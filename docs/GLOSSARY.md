@@ -214,6 +214,21 @@ peak stress is higher.
 - **Force dependence**: unlike the optimized shape of a linear analysis, the
   stress depends on the force magnitude and on the artificial springs.
 
+### Estimated Duration
+
+The time an optimization should take on this computer if it uses all its
+iterations (it stops earlier once converged). It gives the Create button its
+color: green under 10 s, then light green (1 min), yellow (10 min), orange (1 h)
+and red.
+
+The first estimate comes from a formula fitted on another computer. Each
+completed run corrects the next estimates; the corrections are stored on this
+computer only, in `~/.topoptcomec/timings.json` (delete it to start over). Runs
+that save frames, are stopped or share the CPU with other presets are not used.
+
+The iterative solver is hard to predict, as its speed depends on the design
+itself: rely on the time left, shown during the run.
+
 ## Project-Specific Terms
 
 ### Region

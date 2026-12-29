@@ -39,6 +39,7 @@ from topoptcomec.presets_io import (
     validate_preset_name,
     validate_preset_structure,
 )
+from topoptcomec.time_estimation import RunTimer, TimeEstimation
 from topoptcomec.update import UpdateCheck, UpdatePlan, UpdateResult
 
 from .icons import icons
@@ -82,6 +83,7 @@ class MainWindow(QMainWindow, PlottingMixin, ParameterManagerMixin):
 
         self.xPhys: FloatArray = None
         self.u: FloatArray = None
+        self._run_timer = RunTimer(0)  # replaced at the start of each run
         self.xPhys_valid: bool = False
         self.last_successful_xPhys: FloatArray = (
             None  # Used for initialization from current result
@@ -502,6 +504,7 @@ class MainWindow(QMainWindow, PlottingMixin, ParameterManagerMixin):
         self.last_params["current_xPhys"] = getattr(self, "last_successful_xPhys", None)
         self.loss_history = []
         self._saved_frames = []
+        self._run_timer = RunTimer(self.last_params["Optimizer"]["n_it"])
         self.worker = OptimizerWorker(self.last_params)
         self.worker.progress.connect(self._update_optimization_progress)
         self.worker.frameReady.connect(self._update_optimization_plot)
@@ -534,9 +537,11 @@ class MainWindow(QMainWindow, PlottingMixin, ParameterManagerMixin):
         """
         self.progress_bar.setValue(iteration)
         self._last_change = change
-        self.status_bar.showMessage(
-            f"It: {iteration}, Obj: {objective:.4f}, Change: {change:.4f}"
-        )
+        message = f"It: {iteration}, Obj: {objective:.4f}, Change: {change:.4f}"
+        time_left = self._run_timer.update(iteration)
+        if time_left:
+            message += f" - {time_left}"
+        self.status_bar.showMessage(message)
         if iteration > 0:
             if self.loss_history and self.loss_history[-1][0] == iteration:
                 self.loss_history[-1] = (iteration, objective)
@@ -620,6 +625,12 @@ class MainWindow(QMainWindow, PlottingMixin, ParameterManagerMixin):
             "Optimization stopped." if stopped else "Optimization finished.", 5000
         )
         if ran_now:
+            # Saving frames slows the run down: it would spoil the estimates.
+            if not stopped and not self.optimizer_widget.save_frames_cb.isChecked():
+                TimeEstimation(self.last_params).learn(
+                    self._run_timer.elapsed, self._run_timer.iterations
+                )
+                self._update_time_estimate()
             self._save_animation()
         self.preset.setEnabled(True)
         self.footer.stop_button.hide()

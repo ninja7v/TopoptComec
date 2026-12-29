@@ -26,7 +26,7 @@ from topoptcomec.presets_io import (
     validate_preset_name,
     validate_preset_structure,
 )
-from topoptcomec.time_estimation import TimeEstimation
+from topoptcomec.time_estimation import RunTimer, TimeEstimation
 from topoptcomec.version import __version__
 
 # Type aliases
@@ -250,10 +250,18 @@ def _load_or_run_optimization(
     frames_folder: Path = Path(base_dir) / preset_name / f"{preset_name}_creation"
     frames: list[str] = []
 
+    estimation = TimeEstimation(params)
+    if verbose:
+        print(f"[{preset_name}] Estimated duration: {estimation.indicators()[1]}")
+    timer = RunTimer(int(params["Optimizer"]["n_it"]))
+
     def progress_callback(
         iteration: int, objective: float, change: float, xPhys_frame: FloatArray
     ) -> bool:
         last_change[0] = change
+        time_left = timer.update(iteration)
+        if verbose and time_left and iteration % 5 == 0:
+            print(f"[{preset_name}] {time_left.capitalize()}")
         if iteration > 0:
             # The final frame reuses the last iteration index to report the
             # objective of the final design; replace, do not duplicate.
@@ -275,6 +283,10 @@ def _load_or_run_optimization(
         xPhys, u = optimizers.optimize(
             **optimizer_params, multimaterial=is_multimaterial, verbose=verbose
         )
+        # Saving frames or sharing the CPU with other presets slows the run
+        # down: it would spoil the estimates.
+        if not save_frames and multiprocessing.parent_process() is None:
+            estimation.learn(timer.elapsed, timer.iterations)
         _save_animation(preset_name, frames_folder, frames)
 
         if not result_cache.has_structure(xPhys):
@@ -565,9 +577,6 @@ def _run_single_preset(
     xPhys: FloatArray | None
     u: FloatArray | None
     error: str | None
-    if verbose:
-        _, label = TimeEstimation(params).optimization_indicators()
-        print(f"[{preset_name}] Estimated optimization time: {label}")
     xPhys, u, error = _load_or_run_optimization(
         preset_name,
         params,

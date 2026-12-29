@@ -1,17 +1,51 @@
 # topoptcomec/time_estimation.py
 # MIT License - Copyright (c) 2025-2026 Luc Prevost
-# Estimate runtime for optimization, displacement and analysis.
+# Estimate the duration of an optimization, before and during the run.
+#
+# Before the run, a formula fitted on a reference computer gives a duration.
+# Every completed run then stores how much slower or faster this computer was,
+# in ``~/.topoptcomec/timings.json``, to correct the next estimates.
 
+from __future__ import annotations
+
+import json
+import math
+import time
+from collections import deque
+from pathlib import Path
 from typing import ClassVar
+
+from topoptcomec.core.fem import uses_direct_solver
+
+
+def timings_path() -> Path:
+    """File holding the corrections learned on this computer."""
+    return Path.home() / ".topoptcomec" / "timings.json"
+
+
+def load_corrections() -> dict[str, float]:
+    """Read the learned corrections (empty when missing or unreadable)."""
+    try:
+        return json.loads(timings_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def format_duration(seconds: float) -> str:
+    """Write a duration with the precision an estimate deserves."""
+    if seconds < 10:
+        return "a few seconds"
+    if seconds < 57.5:
+        return f"about {5 * round(seconds / 5)} s"
+    minutes = seconds / 60
+    if minutes < 59.5:
+        return f"about {max(1, round(minutes))} min"
+    return f"about {round(minutes / 60, 1):g} h"
 
 
 class TimeEstimation:
     """
-    Estimate runtime for the different stages of the workflow
-    (optimization, displacement, analysis) from a parameters dictionary.
-
-    The estimates are rough orders of magnitude used to color the GUI's
-    "Create" button and to print indicative messages in the CLI.
+    Estimate the duration of an optimization from its parameters.
 
     Parameters
     ----------
@@ -19,150 +53,152 @@ class TimeEstimation:
         Complete parameters dictionary as produced by ``_gather_parameters``.
     """
 
-    # Thresholds on the estimated cost metric (1.1 * (nbIter+1) * nbSolves *
-    # sizeMatrix**1.5) and the associated (color, label) pairs.
-    _OPTIMIZATION_TIERS: ClassVar[list[tuple[float, str, str]]] = [
-        (10_000_000, "#00FF0D", "Very fast (a few seconds)"),
-        (100_000_000, "#91FF00", "Fast (less than a minute)"),
-        (1_000_000_000, "#FBC02D", "Medium (a few minutes)"),
-        (10_000_000_000, "#FF7300", "Slow (less than an hour)"),
+    #: Upper bound in seconds and color of the GUI's "Create" button.
+    _TIERS: ClassVar[list[tuple[float, str]]] = [
+        (10, "#00FF0D"),
+        (60, "#91FF00"),
+        (600, "#FBC02D"),
+        (3600, "#FF7300"),
+        (math.inf, "#FF0000"),
     ]
-    #: Typical number of tangent factorisations per optimization iteration of
-    #: the non-linear analysis (Newton iterations plus the adjoint tangent).
-    _NEWTON_SOLVES_PER_ITERATION: ClassVar[int] = 5
-    _OPTIMIZATION_VERY_SLOW: tuple[str, str] = (
-        "#FF0000",
-        "Very slow (more than an hour)",
-    )
+    # Seconds per iteration, ``a * size**b``, fitted on the presets and on
+    # scaled copies of them (Ryzen AI 9 HX 470, SuperLU). The direct solver is
+    # predicted within about 30%. The iterative one depends on the design
+    # itself and can be off by a factor of 3 or more; it solves the load cases
+    # one after the other.
+    _DIRECT_2D: ClassVar[tuple[float, float]] = (3.5e-7, 1.33)
+    _DIRECT_3D: ClassVar[tuple[float, float]] = (8.0e-9, 2.01)
+    _ITERATIVE: ClassVar[tuple[float, float]] = (3.2e-9, 2.08)
+    #: A non-linear iteration solves many linear systems (Newton, load steps).
+    _NONLINEAR_FACTOR: ClassVar[float] = 9.0
 
     def __init__(self, params: dict) -> None:
         self.params: dict = params
-
-    # ------------------------------------------------------------------ #
-    # Optimization                                                       #
-    # ------------------------------------------------------------------ #
-
-    def _compute_size_matrix(self) -> int:
-        """
-        Compute the number of free degrees of freedom of the FE problem.
-
-        This is ``(nelx+1)(nely+1)(nelz+1)*dim`` minus the DOFs removed by
-        supports (with their optional radius). The result is never below one.
-        """
-        nelx: int
-        nely: int
-        nelz: int
-        nelx, nely, nelz = self.params.get("Dimensions", {}).get("nelxyz", [1, 1, 1])
-        is_3d: bool = nelz > 0
-        dim: int = 3 if is_3d else 2
-
-        supports: dict = self.params.get("Supports", {})
-        fixed_dofs: int = 0
-        if supports:
-            sx: list = supports.get("sx", [])
-            sy: list = supports.get("sy", [])
-            sz: list = supports.get("sz", [])
-            sr: list = supports.get("sr", [0] * len(sx))
-            sdim: list = supports.get("sdim", [])
-            active_sup: list = [i for i, val in enumerate(sdim) if val != "-"]
-
-            for i in active_sup:
-                coef = 0
-                if "X" in sdim[i]:
-                    coef += 1
-                if "Y" in sdim[i]:
-                    coef += 1
-                if is_3d and "Z" in sdim[i]:
-                    coef += 1
-                if coef == 0:
-                    continue
-                nodes: set[tuple[int, int, int]] = set()
-                radius = sr[i] if i < len(sr) else 0
-                z0 = sz[i] if i < len(sz) else 0
-                if radius > 0:
-                    for z in range(
-                        max(0, int(z0 - radius)),
-                        min((nelz if is_3d else 0) + 1, int(z0 + radius + 1)),
-                    ):
-                        for x in range(
-                            max(0, int(sx[i] - radius)),
-                            min(nelx + 1, int(sx[i] + radius + 1)),
-                        ):
-                            for y in range(
-                                max(0, int(sy[i] - radius)),
-                                min(nely + 1, int(sy[i] + radius + 1)),
-                            ):
-                                if (
-                                    (x - sx[i]) ** 2
-                                    + (y - sy[i]) ** 2
-                                    + ((z - z0) ** 2 if is_3d else 0)
-                                ) <= radius**2:
-                                    nodes.add((x, y, z))
-                else:
-                    nodes.add((int(sx[i]), int(sy[i]), int(z0)))
-                fixed_dofs += len(nodes) * coef
-
-        size_matrix: int = (nelx + 1) * (nely + 1) * (nelz + 1 if is_3d else 1) * dim
-        return max(1, size_matrix - fixed_dofs)
-
-    @staticmethod
-    def _estimated_solving_cost(
-        nb_iter: int, nb_solves: int, size_matrix: int
-    ) -> float:
-        """
-        Rough cost metric for a FE-based stage.
-
-        ``nb_iter + 1`` accounts for preparation (roughly one iteration).
-        ``size_matrix**1.5`` is the sparse solver cost.
-        """
-        return (nb_iter + 1) * nb_solves * (size_matrix**1.5)
-
-    def optimization_cost(self) -> float:
-        """
-        Return the rough cost metric for the optimization stage.
-        """
-        size_matrix = self._compute_size_matrix()
-        forces: dict = self.params.get("Forces", {})
-        nb_iteration: int = int(any(d != "-" for d in forces.get("fidir", []))) + int(
-            any(d != "-" for d in forces.get("fodir", []))
+        nelx, nely, nelz = params.get("Dimensions", {}).get("nelxyz", [1, 1, 1])
+        optimizer: dict = params.get("Optimizer", {})
+        self._is_3d: bool = nelz > 0
+        # Degrees of freedom; the few fixed by the supports are negligible.
+        self._size: int = (nelx + 1) * (nely + 1) * (nelz + 1) * (2 + self._is_3d)
+        self._nonlinear: bool = optimizer.get("analysis", "Linear") == "Nonlinear"
+        self._n_it: int = int(optimizer.get("n_it", 50))
+        self._direct: bool = uses_direct_solver(
+            optimizer.get("solver", "Auto"), self._size, nelx, nely, self._is_3d
         )
-        optimizer: dict = self.params.get("Optimizer", {})
-        nb_solves: int = optimizer.get("n_it", 50)
-        if optimizer.get("analysis", "Linear") == "Nonlinear":
-            # Every Newton iteration factorises a tangent matrix.
-            nb_solves *= self._NEWTON_SOLVES_PER_ITERATION
 
-        # 1.1 adds 10% to account for filtering and bookkeeping.
-        return 1.1 * self._estimated_solving_cost(nb_iteration, nb_solves, size_matrix)
+    def _kind(self) -> str:
+        """Kind of computation: each one has its own correction."""
+        dimension = "3D" if self._is_3d else "2D"
+        solver = "direct" if self._direct else "iterative"
+        analysis = "nonlinear" if self._nonlinear else "linear"
+        return f"{dimension} {solver} {analysis}"
 
-    def optimization_indicators(self) -> tuple[str, str]:
-        """
-        Return ``(color, label)`` for the optimization stage.
+    def _reference_seconds(self, iterations: int) -> float:
+        """Duration of ``iterations`` iterations on the reference computer."""
+        if self._direct:
+            a, b = self._DIRECT_3D if self._is_3d else self._DIRECT_2D
+        else:
+            a, b = self._ITERATIVE
+            forces: dict = self.params.get("Forces", {})
+            cases = [
+                key
+                for key in ("fidir", "fodir")
+                if any(direction != "-" for direction in forces.get(key, []))
+            ]
+            a *= max(1, len(cases))
+        if self._nonlinear:
+            a *= self._NONLINEAR_FACTOR
+        # The final design is solved once more after the last iteration.
+        return (iterations + 1) * a * self._size**b
 
-        ``color`` is a hex color code used by the GUI's "Create" button;
-        ``label`` is a short human-readable description used in tooltips and
-        CLI messages.
-        """
-        est_time = self.optimization_cost()
-        for threshold, color, label in self._OPTIMIZATION_TIERS:
-            if est_time < threshold:
-                return color, label
-        color, label = self._OPTIMIZATION_VERY_SLOW
-        return color, label
+    def seconds(self) -> float:
+        """Estimated duration if every iteration is used."""
+        correction = load_corrections().get(self._kind(), 1.0)
+        return self._reference_seconds(self._n_it) * correction
 
-    def displacement_cost(self) -> float:
+    def indicators(self) -> tuple[str, str]:
         """
-        Return the rough cost metric for the displacement stage.
-        """
-        size_matrix = self._compute_size_matrix()
-        forces: dict = self.params.get("Forces", {})
-        nb_iteration: int = int(any(d != "-" for d in forces.get("fidir", [])))
-        nb_solves: int = self.params.get("Displacement", {}).get("disp_iterations", 1)
+        Return ``(color, label)`` of the optimization.
 
-        return self._estimated_solving_cost(nb_iteration, nb_solves, size_matrix)
+        ``color`` is the hex color of the GUI's "Create" button; ``label`` is
+        the duration shown in its tooltip and in the CLI.
+        """
+        seconds = self.seconds()
+        color = next(color for limit, color in self._TIERS if seconds < limit)
+        if not self._direct:
+            detail = " (very approximate with the iterative solver)"
+        elif self._kind() in load_corrections():
+            detail = " on this computer"
+        else:
+            detail = " (rough estimate, refined after a first run)"
+        return color, format_duration(seconds) + detail
 
-    def analysis_cost(self) -> float:
+    def learn(self, elapsed: float, iterations: int) -> None:
         """
-        Return the rough cost metric for the analysis stage.
+        Correct the next estimates with the duration of a completed run.
+
+        Parameters
+        ----------
+        elapsed : float
+            Measured duration, in seconds.
+        iterations : int
+            Number of iterations done (fewer than ``n_it`` once converged).
         """
-        return 0.0  # Instant
+        if elapsed <= 0 or iterations < 1:
+            return
+        measured = elapsed / self._reference_seconds(iterations)
+        corrections = load_corrections()
+        previous = corrections.get(self._kind(), measured)
+        # Averaging (geometrically) smooths out runs on a busy computer.
+        corrections[self._kind()] = math.sqrt(previous * measured)
+        try:
+            timings_path().parent.mkdir(parents=True, exist_ok=True)
+            timings_path().write_text(json.dumps(corrections, indent=2))
+        except OSError:
+            pass  # Only an estimate: never disturb a finished optimization.
+
+
+class RunTimer:
+    """
+    Follow a run and predict the time left from its latest iterations.
+
+    Iterations get slower or faster as the design takes shape, so the average
+    since the start would be misleading.
+
+    Parameters
+    ----------
+    n_it : int
+        Maximum number of iterations of the run.
+    """
+
+    _WINDOW: ClassVar[int] = 5
+
+    def __init__(self, n_it: int) -> None:
+        self._n_it: int = n_it
+        self._start: float = time.perf_counter()
+        self._marks: deque[tuple[int, float]] = deque(maxlen=self._WINDOW + 1)
+        self.iterations: int = 0
+
+    @property
+    def elapsed(self) -> float:
+        """Seconds since the start of the run."""
+        return time.perf_counter() - self._start
+
+    def update(self, iteration: int) -> str | None:
+        """
+        Record the end of ``iteration``.
+
+        Returns
+        -------
+        str | None
+            Time left such as ``"about 3 min left"``, or None while unknown
+            (first iterations) and once the last iteration is done.
+        """
+        if not self._marks or iteration > self.iterations:
+            self._marks.append((iteration, self.elapsed))
+            self.iterations = iteration
+        if iteration < 2 or iteration >= self._n_it:
+            return None
+        (first, start), (last, end) = self._marks[0], self._marks[-1]
+        per_iteration = (end - start) / (last - first)
+        # One more solve follows the last iteration.
+        return f"{format_duration((self._n_it - last + 1) * per_iteration)} left"

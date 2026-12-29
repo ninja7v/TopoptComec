@@ -20,7 +20,7 @@ Quick map of the repository.
 - `__main__.py`: application entry point (console script target)
 - `exporters.py`: PNG, GIF, STL, VTI, 3MF export (shared by GUI and CLI)
 - `parameter_check.py`: `ParameterCheck` class, parameter validation (shared)
-- `time_estimation.py`: `TimeEstimation` class, runtime estimation (shared)
+- `time_estimation.py`: duration of an optimization, before and during the run (shared)
 - `presets_io.py`: preset layers (built-in / per-user / local), merge and user save
 - `result_cache.py`: parameter hash and validated density-field cache (shared by GUI and CLI)
 - `presets.json`: packaged default preset definitions
@@ -71,6 +71,7 @@ Quick map of the repository.
 - `tests/test_initializers.py`: initializer behavior
 - `tests/test_displacements.py`: displacement behavior
 - `tests/test_analyzers.py`: analyzer behavior
+- `tests/test_time_estimation.py`: duration estimates and time left
 - `tests/test_stress.py`: von Mises stress and its map
 - `tests/test_exporters.py`: exporter behavior
 - `tests/test_presets_io.py`: presets file resolution (local / per-user / packaged)

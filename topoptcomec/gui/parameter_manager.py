@@ -238,12 +238,9 @@ class ParameterManagerMixin:
 
         # Play the animation and update tooltip
         self.last_params = self._gather_parameters()
-        color, label = TimeEstimation(self.last_params).optimization_indicators()
-        tooltip_text = f"Start the optimization process\n\nEstimation: {label}"
-        self.footer.set_create_button_color(color)
+        color = self._update_time_estimate()
         if not keep_result:
             self.footer.start_create_button_effect(color_hex=color)
-        self.footer.create_button.setToolTip(tooltip_text)
 
         cache_loaded = self._sync_preset_selection()
 
@@ -517,6 +514,15 @@ class ParameterManagerMixin:
             self.displacement_widget.run_disp_button.setEnabled(True)
             self.sections["Displacement"].visibility_button.setEnabled(True)
         return True
+
+    def _update_time_estimate(self) -> str:
+        """Show the estimated duration on the Create button; return its color."""
+        color, label = TimeEstimation(self.last_params).indicators()
+        self.footer.set_create_button_color(color)
+        self.footer.create_button.setToolTip(
+            f"Start the optimization process\n\nEstimated duration: {label}"
+        )
+        return color
 
     def _is_display_irrelevant_sender(self, sender) -> bool:
         """

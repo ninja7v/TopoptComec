@@ -40,6 +40,45 @@ AUTO_DIRECT_WORK_3D_PARDISO = 5e8
 RIGID_BODY_REGULARISATION = 1e-12
 
 
+def uses_direct_solver(
+    solver_type: str, size: int, nelx: int, nely: int, is_3d: bool
+) -> bool:
+    """Whether the direct factorisation should be used for a system.
+
+    Sparse direct factorisation wins as soon as two load cases share one
+    factorisation, and Q4 (2D) meshes have a small bandwidth. The decision
+    is based on the estimated fill-in ``size * bandwidth`` so that large
+    meshes do not exhaust memory; 3D factors fill in much faster than 2D
+    ones, hence the smaller budget.
+
+    Parameters
+    ----------
+    solver_type : str
+        One of :data:`SOLVERS`.
+    size : int
+        Number of free degrees of freedom.
+    nelx, nely : int
+        Number of elements in x and y.
+    is_3d : bool
+        Whether the mesh is 3D.
+
+    Returns
+    -------
+    bool
+        ``True`` to use the direct solver.
+    """
+    if solver_type != "Auto":
+        return solver_type == "Direct"
+    bandwidth = 2 * (nely + 1)
+    limit = AUTO_DIRECT_WORK_2D
+    if is_3d:
+        bandwidth *= nelx + 1
+        limit = (
+            AUTO_DIRECT_WORK_3D_PARDISO if pardiso_available() else AUTO_DIRECT_WORK_3D
+        )
+    return float(size) * float(bandwidth) <= limit
+
+
 class _AssemblyPattern:
     """
     Fixed sparsity pattern of the reduced stiffness matrix.
@@ -888,38 +927,10 @@ class FEM:
         return bool(np.linalg.matrix_rank(modes) < modes.shape[0])
 
     def _use_direct_solver(self, size: int) -> bool:
-        """Whether the direct factorisation should be used for this system.
-
-        Sparse direct factorisation wins as soon as two load cases share one
-        factorisation, and Q4 (2D) meshes have a small bandwidth. The decision
-        is based on the estimated fill-in ``size * bandwidth`` so that large
-        meshes do not exhaust memory; 3D factors fill in much faster than 2D
-        ones, hence the smaller budget.
-
-        Parameters
-        ----------
-        size : int
-            Number of free degrees of freedom.
-
-        Returns
-        -------
-        bool
-            ``True`` to use the direct solver.
-        """
-        if self.solver_type == "Direct":
-            return True
-        if self.solver_type == "Iterative":
-            return False
-        bandwidth = 2 * (self.nely + 1)
-        limit = AUTO_DIRECT_WORK_2D
-        if self.is_3d:
-            bandwidth *= self.nelx + 1
-            limit = (
-                AUTO_DIRECT_WORK_3D_PARDISO
-                if pardiso_available()
-                else AUTO_DIRECT_WORK_3D
-            )
-        return float(size) * float(bandwidth) <= limit
+        """Whether to factorise a system of ``size`` free degrees of freedom."""
+        return uses_direct_solver(
+            self.solver_type, size, self.nelx, self.nely, self.is_3d
+        )
 
     def _solve_iterative(
         self, K_free: csc_matrix, F: FloatArray
