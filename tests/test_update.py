@@ -727,6 +727,45 @@ def test_detect_non_git_installation_is_not_automatically_updatable(tmp_path):
     assert plan.instructions
 
 
+def test_detect_only_the_projects_own_checkout_as_git(tmp_path):
+    """A package in a virtual environment of another repository is not a checkout."""
+    git(tmp_path, "init", "-q")
+    source = tmp_path / "topoptcomec"
+    installed = tmp_path / ".venv" / "site-packages" / "topoptcomec"
+    source.mkdir()
+    installed.mkdir(parents=True)
+
+    checkout = detect_installation(source, frozen=False)
+    assert checkout.kind is InstallationKind.GIT_CHECKOUT
+    assert checkout.location is not None
+    assert checkout.location.samefile(tmp_path)
+
+    package = detect_installation(installed, frozen=False)
+    assert package.kind in {InstallationKind.PACKAGE, InstallationKind.UNKNOWN}
+
+
+@pytest.mark.parametrize(
+    ("marker", "command"),
+    [
+        (None, "pip install --upgrade topoptcomec"),
+        ("uv-receipt.toml", "uv tool upgrade topoptcomec"),
+        ("pipx_metadata.json", "pipx upgrade topoptcomec"),
+    ],
+)
+def test_package_plan_gives_the_matching_upgrade_command(
+    tmp_path, monkeypatch, marker: str | None, command: str
+):
+    """Package installs are told how to upgrade with the tool that owns them."""
+    if marker is not None:
+        (tmp_path / marker).touch()
+    monkeypatch.setattr(sys, "prefix", str(tmp_path))
+    plan = build_plan(
+        make_installer_check(), Installation(InstallationKind.PACKAGE, tmp_path)
+    )
+    assert not plan.supported
+    assert command in plan.instructions
+
+
 def test_git_installation_plan_is_supported(tmp_path):
     """A git checkout is updated in place with a fast-forward."""
     installation = Installation(InstallationKind.GIT_CHECKOUT, tmp_path, "Git")

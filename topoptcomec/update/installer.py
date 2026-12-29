@@ -7,7 +7,8 @@
 # discarded, and untracked result directories (custom presets) are preserved
 # unless the release adds the same path. Frozen executables and packages
 # installed into site-packages receive instructions instead of an automatic
-# replacement, because the project does not publish installable binaries yet.
+# replacement: files of a running application cannot be replaced safely, and
+# packages belong to the tool that installed them (pip, uv, or pipx).
 
 from __future__ import annotations
 
@@ -80,7 +81,11 @@ def detect_installation(
 
     package_dir = package_directory or Path(__file__).resolve().parent.parent
     repository = _git_toplevel(package_dir)
-    if repository is not None:
+    # A virtual environment inside another repository is not a checkout of
+    # TopoptComec: the package must be the repository's own source directory.
+    if repository is not None and _is_same_directory(
+        repository / "topoptcomec", package_dir
+    ):
         return Installation(
             kind=InstallationKind.GIT_CHECKOUT,
             location=repository,
@@ -163,16 +168,13 @@ def build_plan(
             installation=installation,
             supported=False,
             summary=(
-                "TopoptComec is installed as a Python package; it is not "
-                "published on a package index, so the updater cannot reinstall "
-                "it automatically."
+                "TopoptComec is installed as a Python package, which is "
+                "upgraded with the tool that installed it."
             ),
             instructions=(
-                f"Install version {version} from the release page:\n"
-                f"  {page}\n"
-                "Either clone the repository at the release tag and run "
-                "`uv sync`, or reinstall the package from the downloaded "
-                "source archive."
+                f"Quit TopoptComec, then install version {version} with:\n"
+                f"  {_package_upgrade_command()}\n"
+                f"Release notes: {page}"
             ),
         )
 
@@ -668,6 +670,24 @@ def _git_toplevel(directory: Path) -> Path | None:
         return None
     top_level = Path(result.stdout.strip())
     return top_level if top_level.is_dir() else None
+
+
+def _is_same_directory(first: Path, second: Path) -> bool:
+    """Whether both paths exist and are the same directory."""
+    try:
+        return first.samefile(second)
+    except OSError:
+        return False
+
+
+def _package_upgrade_command() -> str:
+    """Return the command that upgrades the environment running TopoptComec."""
+    environment = Path(sys.prefix)
+    if (environment / "uv-receipt.toml").is_file():
+        return "uv tool upgrade topoptcomec"
+    if (environment / "pipx_metadata.json").is_file():
+        return "pipx upgrade topoptcomec"
+    return "pip install --upgrade topoptcomec"
 
 
 def _distribution_installed() -> bool:
