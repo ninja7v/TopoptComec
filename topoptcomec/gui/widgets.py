@@ -1558,7 +1558,8 @@ class AnalysisWidget(QWidget):
     """
     Widget for displaying mechanism analysis results.
 
-    Shows checkerboard pattern detection, watertightness, thresholding, and efficiency.
+    Shows checkerboard pattern detection, watertightness and thresholding, then
+    the measured input and output displacements.
     """
 
     def __init__(self) -> None:
@@ -1582,19 +1583,37 @@ class AnalysisWidget(QWidget):
         self.threshold_result = QLabel("-")
         self.threshold_result.setToolTip("Evaluate if gray zones are gone")
         layout.addWidget(self.threshold_result, 2, 1)
-        # Efficiency
-        layout.addWidget(QLabel("Efficient:"), 3, 0)
-        self.efficiency_result = QLabel("-")
-        self.efficiency_result.setToolTip(
-            "Compare output displacement with input displacement"
+        # Performance numbers
+        layout.addLayout(self._port_label("Input", "inputForcesLabel"), 3, 0)
+        self.input_displacement_result = QLabel("-")
+        self.input_displacement_result.setToolTip(
+            "Mean travel of the input points along their force, in elements"
         )
-        layout.addWidget(self.efficiency_result, 3, 1)
-        for result in (
+        layout.addWidget(self.input_displacement_result, 3, 1)
+        layout.addLayout(self._port_label("Output", "outputForcesLabel"), 4, 0)
+        self.output_displacement_result = QLabel("-")
+        self.output_displacement_result.setToolTip(
+            "Mean travel of the output points along the requested direction, in "
+            "elements.\nNegative: they move the opposite way."
+        )
+        layout.addWidget(self.output_displacement_result, 4, 1)
+        layout.addWidget(QLabel("Displacement ratio:"), 5, 0)
+        self.displacement_ratio_result = QLabel("-")
+        self.displacement_ratio_result.setToolTip(
+            "Output displacement divided by input displacement.\n"
+            "Above 1, the mechanism amplifies the motion."
+        )
+        layout.addWidget(self.displacement_ratio_result, 5, 1)
+        #: Every result label, reset together when the parameters change.
+        self.results = (
             self.checkerboard_result,
             self.watertight_result,
             self.threshold_result,
-            self.efficiency_result,
-        ):
+            self.input_displacement_result,
+            self.output_displacement_result,
+            self.displacement_ratio_result,
+        )
+        for result in self.results:
             result.setObjectName("resultValue")
         self.button_stack = QStackedLayout()
         # Analyze button
@@ -1610,7 +1629,23 @@ class AnalysisWidget(QWidget):
         self.button_stack.addWidget(self.stop_analysis_button)
         self.button_stack_widget = QWidget()
         self.button_stack_widget.setLayout(self.button_stack)
-        layout.addWidget(self.button_stack_widget, 4, 0, 1, 2)
+        layout.addWidget(self.button_stack_widget, 6, 0, 1, 2)
+
+    @staticmethod
+    def _port_label(port: str, object_name: str) -> QHBoxLayout:
+        """Label "<port> displacement:" with the port in its force color.
+
+        The object names are those of the Forces section, so the theme colors
+        both the same way.
+        """
+        row = QHBoxLayout()
+        row.setSpacing(4)
+        port_label = QLabel(port)
+        port_label.setObjectName(object_name)
+        row.addWidget(port_label)
+        row.addWidget(QLabel("displacement:"))
+        row.addStretch()
+        return row
 
 
 class DisplacementWidget(QWidget):

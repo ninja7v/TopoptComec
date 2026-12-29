@@ -228,12 +228,12 @@ class AnalysisWorker(QThread, Worker):
 
     progress = Signal(int)
     frameReady = Signal(np.ndarray)
-    #: Emitted with the 4-tuple of analysis booleans. Named analysisFinished
+    #: Emitted with the 3-tuple of analysis booleans. Named analysisFinished
     #: to avoid shadowing QThread.finished.
     analysisFinished = Signal(object)
     error = Signal(str)
 
-    def __init__(self, params: dict, xPhys: FloatArray, u: FloatArray) -> None:
+    def __init__(self, params: dict, xPhys: FloatArray) -> None:
         """Initialize the analysis worker.
 
         Parameters
@@ -242,13 +242,10 @@ class AnalysisWorker(QThread, Worker):
             Analysis parameters.
         xPhys : FloatArray
             Density field from optimization.
-        u : FloatArray
-            Displacement vector from optimization.
         """
         super().__init__()
         self.params: dict = params
         self.xPhys: FloatArray = xPhys
-        self.u: FloatArray = u
         self._stop_requested: bool = False
 
     def request_stop(self) -> None:
@@ -264,21 +261,12 @@ class AnalysisWorker(QThread, Worker):
                 self.progress.emit(iteration)
                 return self._stop_requested
 
-            # Pass exactly what analyze() expects (the params dict may carry
-            # optimizer-only keys such as 'current_xPhys').
-            checkerboard: bool
-            watertight: bool
-            thresholded: bool
-            efficient: bool
-            checkerboard, watertight, thresholded, efficient = analyzers.analyze(
-                xPhys=self.xPhys,
-                u=self.u,
-                Dimensions=self.params["Dimensions"],
-                Forces=self.params["Forces"],
-                progress_callback=_progress_callback,
-            )
             self.analysisFinished.emit(
-                (checkerboard, watertight, thresholded, efficient)
+                analyzers.analyze(
+                    xPhys=self.xPhys,
+                    Dimensions=self.params["Dimensions"],
+                    progress_callback=_progress_callback,
+                )
             )
 
         except Exception as e:  # noqa: BLE001

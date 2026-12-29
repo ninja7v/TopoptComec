@@ -199,7 +199,7 @@ def test_analysis_worker(monkeypatch):
         cb = kwargs.get("progress_callback")
         if cb:
             cb(1)
-        return True, False, True, False
+        return True, False, True
 
     monkeypatch.setattr("topoptcomec.gui.workers.analyzers.analyze", dummy_analyze)
 
@@ -222,9 +222,8 @@ def test_analysis_worker(monkeypatch):
         "current_xPhys": np.ones(100) * 0.5,
     }
     xPhys = np.ones(100) * 0.5
-    u = np.ones((242, 1)) * 0.01
 
-    worker = AnalysisWorker(params, xPhys, u)
+    worker = AnalysisWorker(params, xPhys)
     worker.analysisFinished.connect(lambda res: recorded.update({"finished": res}))
     worker.error.connect(lambda e: recorded.update({"error": e}))
     worker.progress.connect(lambda it: None)
@@ -237,7 +236,6 @@ def test_analysis_worker(monkeypatch):
     assert recorded["finished"][0] is True  # checkerboard
     assert recorded["finished"][1] is False  # watertight
     assert recorded["finished"][2] is True  # thresholded
-    assert recorded["finished"][3] is False  # efficient
 
 
 def test_analysis_worker_error(monkeypatch):
@@ -253,7 +251,7 @@ def test_analysis_worker_error(monkeypatch):
         "Dimensions": {"nelxyz": [10, 10, 0]},
         "Forces": {"fidir": ["X:→"]},
     }
-    worker = AnalysisWorker(params, np.array([0.5]), np.array([0.1]))
+    worker = AnalysisWorker(params, np.array([0.5]))
     worker.error.connect(lambda e: recorded.update({"error": e}))
     worker.progress.connect(lambda it: None)
     worker.frameReady.connect(lambda f: None)
@@ -267,7 +265,7 @@ def test_analysis_worker_error(monkeypatch):
 
 def test_analysis_worker_request_stop():
     """Test that AnalysisWorker.request_stop sets the flag."""
-    worker = AnalysisWorker({"p": 1}, np.array([0.5]), np.array([0.1]))
+    worker = AnalysisWorker({"p": 1}, np.array([0.5]))
     assert worker._stop_requested is False
     worker.request_stop()
     assert worker._stop_requested is True

@@ -303,8 +303,9 @@ def _run_analysis(
         print(f"[{preset_name}] Running analysis...")
 
     try:
-        analysis_results = analyzers.analyze(
-            xPhys, u, params["Dimensions"], params["Forces"]
+        analysis_results = analyzers.analyze(xPhys, params["Dimensions"])
+        performance = analyzers.measure_performance(
+            u, params["Dimensions"], params["Forces"]
         )
     except Exception as e:  # noqa: BLE001
         return f"Analysis failed: {e}"
@@ -314,7 +315,6 @@ def _run_analysis(
         "Contains checkerboard",
         "Watertight",
         "Thresholded",
-        "Efficient",
     ]
     print(
         "\n".join(
@@ -322,6 +322,13 @@ def _run_analysis(
             for label, value in zip(labels, analysis_results)
         )
     )
+    for label, value in (
+        ("Input displacement", performance.input_displacement),
+        ("Output displacement", performance.output_displacement),
+        ("Displacement ratio (output/input)", performance.displacement_ratio),
+    ):
+        if value is not None:
+            print(f"{label}: {value:.3g}")
     return None
 
 

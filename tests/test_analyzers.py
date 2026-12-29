@@ -26,20 +26,10 @@ def _load_presets():
 @pytest.mark.parametrize("preset_name, preset_params", _load_presets())
 def test_analysis_with_presets(preset_name: str, preset_params: dict):
     """Unit Test: Runs the 2D/3D optimizer with a given preset."""
-    # Prepare the parameters for the optimizer function
-    disp_params = preset_params.copy()
-    nelx, nely, nelz = disp_params["Dimensions"]["nelxyz"]
-    is_3d = nelz > 0
-    # Remove all keys that are not part of the optimizer's function signature
-    keys_to_remove = ["filter_type", "filter_radius_min", "max_change", "n_it"]
-    if not is_3d:
-        keys_to_remove = keys_to_remove + ["rz", "fz", "sz"]
-    for key in keys_to_remove:
-        disp_params.pop(key, None)
+    nelx, nely, nelz = preset_params["Dimensions"]["nelxyz"]
 
-    # Generate a mock result and displacement vector
-    nel = nelx * nely * (nelz if is_3d else 1)
-    ndof = (3 if is_3d else 2) * (nelx + 1) * (nely + 1) * ((nelz + 1) if is_3d else 1)
+    # Generate a mock result
+    nel = nelx * nely * max(1, nelz)
     p = (
         1 / preset_params["Dimensions"]["volfrac"] - 1
     )  # f(x) = (x/volfrac)^p -> integral(f(x)) from 0 to nel = volfrac * nel
@@ -47,27 +37,11 @@ def test_analysis_with_presets(preset_name: str, preset_params: dict):
     densities = x**p
     np.random.shuffle(densities)
     result = densities
-    u = np.random.rand(ndof)
-
-    # Check if not empty
-    assert result is not None, "Optimizer returned None"
-    assert u is not None, "Displacement vector is None"
 
     # Test analyze function
-    contains_checkerboard, is_watertight, is_thresholded, is_efficient = (
-        analyzers.analyze(
-            result, u, preset_params["Dimensions"], preset_params["Forces"]
-        )
-    )
-    assert all(
-        isinstance(v, bool)
-        for v in (
-            contains_checkerboard,
-            is_watertight,
-            is_thresholded,
-            is_efficient,
-        )
-    )
+    checks = analyzers.analyze(result, preset_params["Dimensions"])
+    assert len(checks) == 3
+    assert all(isinstance(v, bool) for v in checks)
 
 
 def test_checkerboard():
@@ -109,139 +83,31 @@ def test_thresholded():
     assert analyzers._thresholded(x) is False
 
 
-def test_efficient():
-    """Test efficient() for rigid mechanisms (no output forces)."""
-    # Rigid body
-    Dimensions = {"nelxyz": [10, 10, 0]}
-    Forces = {
-        "fidir": ["X:→"],
-        "fix": [5],
-        "fiy": [5],
-        "fiz": [0],
-        "finorm": [0.01],
-        "fodir": [],  # No output forces = rigid mechanism
-    }
-    ndof = 2 * 11 * 11
-    u = np.zeros(ndof)
-    # Small displacement at force location -> efficient
-    idx = 5 * 11 + 5
-    u[idx * 2] = 0.001
-    result = analyzers._efficient(u, Dimensions, Forces)
-    assert isinstance(result, bool)
-
-    # Compliant mechanism
-    Dimensions = {"nelxyz": [10, 10, 0]}
-    Forces = {
-        "fidir": ["X:→"],
-        "fix": [0],
-        "fiy": [5],
-        "fiz": [0],
-        "finorm": [0.01],
-        "fodir": ["X:→"],
-        "fox": [10],
-        "foy": [5],
-        "foz": [0],
-        "fonorm": [0.01],
-    }
-    ndof = 2 * 11 * 11
-    u = np.zeros(ndof)
-    result = analyzers._efficient(u, Dimensions, Forces)
-    assert isinstance(result, bool)
-
-
 def test_analyze_with_progress_callback_cancel():
     """Test analyze() cancels early when progress_callback returns True at step 1."""
     nelx, nely = 5, 5
     xPhys = np.random.rand(nelx * nely)
-    u = np.random.rand(2 * 6 * 6)
     Dimensions = {"nelxyz": [nelx, nely, 0]}
-    Forces = {
-        "fidir": ["X:→"],
-        "fix": [0],
-        "fiy": [2],
-        "fiz": [0],
-        "finorm": [0.01],
-        "fodir": [],
-        "fox": [],
-        "foy": [],
-        "foz": [],
-        "fonorm": [],
-    }
 
     def cancel_at_1(step: int) -> bool:
         return step >= 1
 
-    result = analyzers.analyze(
-        xPhys, u, Dimensions, Forces, progress_callback=cancel_at_1
-    )
-    # Should return early with False for watertight, thresholded, efficient
-    assert len(result) == 4
+    result = analyzers.analyze(xPhys, Dimensions, progress_callback=cancel_at_1)
+    # Should return early with False for watertight, thresholded
+    assert len(result) == 3
     assert result[1] is False
     assert result[2] is False
-    assert result[3] is False
 
 
 def test_analyze_no_callback():
     """Test analyze() runs fully without a progress_callback."""
     nelx, nely = 5, 5
     xPhys = np.random.rand(nelx * nely)
-    u = np.random.rand(2 * 6 * 6)
     Dimensions = {"nelxyz": [nelx, nely, 0]}
-    Forces = {
-        "fidir": ["X:→"],
-        "fix": [0],
-        "fiy": [2],
-        "fiz": [0],
-        "finorm": [0.01],
-        "fodir": [],
-        "fox": [],
-        "foy": [],
-        "foz": [],
-        "fonorm": [],
-    }
 
-    result = analyzers.analyze(xPhys, u, Dimensions, Forces)
-    assert len(result) == 4
+    result = analyzers.analyze(xPhys, Dimensions)
+    assert len(result) == 3
     assert all(isinstance(v, bool) for v in result)
-
-
-def test_efficiency_heuristic_is_unit_free():
-    """Scaling forces and stiffnesses together must not change the verdict."""
-    from topoptcomec.core import analyzers, optimizers
-
-    dimensions = {"nelxyz": [20, 10, 0], "volfrac": 0.3}
-    forces = {
-        "fix": [20],
-        "fiy": [5],
-        "fiz": [0],
-        "fidir": ["Y:\u2193"],
-        "finorm": [0.01],
-        "fox": [20],
-        "foy": [0],
-        "foz": [0],
-        "fodir": ["Y:\u2191"],
-        "fonorm": [0.01],
-    }
-    materials = {"E": [1.0], "nu": [0.3], "init_type": 0}
-    optimizer = {
-        "filter_type": "Sensitivity",
-        "filter_radius_min": 1.3,
-        "penal": 3.0,
-        "eta": 0.3,
-        "max_change": 0.05,
-        "n_it": 3,
-        "solver": "Auto",
-    }
-    supports = {"sx": [0], "sy": [0], "sz": [0], "sdim": ["XYZ"], "sr": [0]}
-    _x, u = optimizers.optimize(
-        dimensions, forces, materials, optimizer, supports, verbose=False
-    )
-    baseline = analyzers._efficient(u, dimensions, forces)
-
-    scaled = {key: list(value) for key, value in forces.items()}
-    scaled["finorm"] = [10.0]
-    scaled["fonorm"] = [10.0]
-    assert analyzers._efficient(u * 0.01, dimensions, scaled) == baseline
 
 
 def test_checkerboard_small_grids_are_supported():
@@ -258,3 +124,49 @@ def test_checkerboard_still_detected_on_large_grids():
     assert analyzers._checkerboard(field) is True
     field_3d = np.indices((5, 5, 5)).sum(axis=0) % 2
     assert analyzers._checkerboard(field_3d) is True
+
+
+def _ports(fodir: list[str]) -> dict:
+    """One input (+x at node (0, 1)) and one output per ``fodir`` at x=2."""
+    n = len(fodir)
+    return {
+        "fix": [0],
+        "fiy": [1],
+        "fiz": [0],
+        "fidir": ["X:\u2192"],
+        "finorm": [0.01],
+        "fox": [2] * n,
+        "foy": list(range(n)),
+        "foz": [0] * n,
+        "fodir": fodir,
+        "fonorm": [0.01] * n,
+    }
+
+
+def test_measure_performance_averages_signed_port_travel():
+    """Travels are signed along each load and averaged over the ports."""
+    dimensions = {"nelxyz": [2, 2, 0]}
+    u = np.zeros(2 * 9)
+    u[2 * 1] = 0.5  # input node (0, 1), x
+    u[2 * 6] = -2.0  # output node (2, 0), x
+    u[2 * 7] = -1.0  # output node (2, 1), x
+
+    toward = analyzers.measure_performance(
+        u, dimensions, _ports(["X:\u2190", "X:\u2190"])
+    )
+    assert toward == analyzers.Performance(0.5, 1.5, 3.0)
+
+    opposite = analyzers.measure_performance(u, dimensions, _ports(["X:\u2192"]))
+    assert opposite == analyzers.Performance(0.5, -2.0, -4.0)
+
+
+def test_measure_performance_without_a_ratio():
+    """Rigid structures and motionless inputs have no displacement ratio."""
+    dimensions = {"nelxyz": [2, 2, 0]}
+    u = np.zeros(2 * 9)
+    motionless = analyzers.measure_performance(u, dimensions, _ports(["X:\u2192"]))
+    assert motionless == analyzers.Performance(0.0, 0.0, None)
+
+    u[2 * 1] = 0.5
+    rigid = analyzers.measure_performance(u, dimensions, _ports([]))
+    assert rigid == analyzers.Performance(0.5, None, None)

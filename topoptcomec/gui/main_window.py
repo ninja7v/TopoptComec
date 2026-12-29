@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 from pyvistaqt import QtInteractor
 
 from topoptcomec import exporters, result_cache
+from topoptcomec.core.analyzers import measure_performance
 from topoptcomec.core.displacements import combine_load_case_displacements
 from topoptcomec.parameter_check import ParameterCheck
 from topoptcomec.presets_io import (
@@ -888,12 +889,12 @@ class MainWindow(QMainWindow, PlottingMixin, ParameterManagerMixin):
         aw.button_stack.setCurrentWidget(aw.stop_analysis_button)
         aw.stop_analysis_button.setEnabled(True)
         self.footer.create_button.setEnabled(False)
-        self.progress_bar.setRange(0, 4)
+        self.progress_bar.setRange(0, 3)
         self.progress_bar.setValue(0)
         self.progress_bar.setVisible(True)
         self.displacement_widget.run_disp_button.setEnabled(False)
 
-        self.worker = AnalysisWorker(self.last_params, self.xPhys, self.u)
+        self.worker = AnalysisWorker(self.last_params, self.xPhys)
         self.worker.progress.connect(self._update_analysis_progress)
         self.worker.analysisFinished.connect(self._handle_analysis_finished)
         self.worker.error.connect(self._handle_analysis_error)
@@ -918,14 +919,23 @@ class MainWindow(QMainWindow, PlottingMixin, ParameterManagerMixin):
         label.style().unpolish(label)
         label.style().polish(label)
 
-    def _handle_analysis_finished(self, results: tuple[bool, bool, bool, bool]) -> None:
+    def _handle_analysis_finished(self, results: tuple[bool, bool, bool]) -> None:
         """Handles the results after analysis finishes successfully."""
         aw = self.analysis_widget
         # Checkerboard patterns are a defect: detecting them is a bad outcome.
         self._set_result_badge(aw.checkerboard_result, results[0], not results[0])
         self._set_result_badge(aw.watertight_result, results[1], results[1])
         self._set_result_badge(aw.threshold_result, results[2], results[2])
-        self._set_result_badge(aw.efficiency_result, results[3], results[3])
+        if self.u is not None:
+            performance = measure_performance(
+                self.u, self.last_params["Dimensions"], self.last_params["Forces"]
+            )
+            for label, value in (
+                (aw.input_displacement_result, performance.input_displacement),
+                (aw.output_displacement_result, performance.output_displacement),
+                (aw.displacement_ratio_result, performance.displacement_ratio),
+            ):
+                label.setText("-" if value is None else f"{value:.3g}")
         self.status_bar.showMessage("Analysis finished successfully.", 5000)
         self.progress_bar.setVisible(False)
         self.footer.create_button.setEnabled(True)

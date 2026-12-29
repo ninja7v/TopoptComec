@@ -229,12 +229,7 @@ class ParameterManagerMixin:
             self.sections["Displacement"].visibility_button.setEnabled(False)
 
             # Reset the analysis
-            for result in (
-                self.analysis_widget.checkerboard_result,
-                self.analysis_widget.watertight_result,
-                self.analysis_widget.threshold_result,
-                self.analysis_widget.efficiency_result,
-            ):
+            for result in self.analysis_widget.results:
                 result.setText("-")
                 result.setProperty("resultState", "")
                 result.style().unpolish(result)

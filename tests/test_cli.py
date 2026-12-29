@@ -307,16 +307,17 @@ def test_run_cli_saving_cache(tmp_path):
         )
 
 
-def test_run_cli_analysis_flag(tmp_path):
+def test_run_cli_analysis_flag(tmp_path, capsys):
     """-a runs the analysis on the result."""
     presets_file, out_dir = _prepare(tmp_path, _tiny_preset())
     with (
         patch("topoptcomec.cli.cli.analyzers.analyze") as mock_analyze,
         patch.object(sys, "argv", _argv(presets_file, out_dir, "-f", "png", "-a")),
     ):
-        mock_analyze.return_value = (False, True, True, True)
+        mock_analyze.return_value = (False, True, True)
         run_cli()
     mock_analyze.assert_called_once()
+    assert "Input displacement: " in capsys.readouterr().out
 
 
 def test_run_cli_displacement_flag(tmp_path):

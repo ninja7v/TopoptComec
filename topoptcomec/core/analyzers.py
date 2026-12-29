@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from functools import partial
 
 import numpy as np
@@ -120,21 +121,31 @@ def _thresholded(xPhys: FloatArray) -> bool:
     return bool(mean < 0.1)
 
 
-def _efficient(u: FloatArray, Dimensions: dict, Forces: dict) -> bool:
+@dataclass(frozen=True)
+class Performance:
     """
-    Heuristic check whether the mechanism achieves useful movement.
+    Displacements at the ports, in length units (grid steps).
 
-    Both indicators are unit-free so that the result does not depend on the
-    chosen force or stiffness units:
+    Attributes
+    ----------
+    input_displacement : float | None
+        Mean travel of the input ports along their force; None without input.
+    output_displacement : float | None
+        Mean travel of the output ports along the requested direction (negative
+        when they move the opposite way); None for rigid structures.
+    displacement_ratio : float | None
+        Output over input displacement (geometric advantage); None for rigid
+        structures and when the input does not move.
+    """
 
-    - Compliant mechanisms (with output forces): the *gain* is the sum of the
-      positive output travel divided by the sum of the input travel. A gain of
-      at least 10% means the outputs actually move in the requested direction.
-    - Rigid structures (no output force): the largest nodal displacement must
-      stay below 1% of the largest domain dimension, i.e. the structure is
-      stiff compared with its size.
+    input_displacement: float | None
+    output_displacement: float | None
+    displacement_ratio: float | None
 
-    These are quick quality indicators, not engineering certification.
+
+def measure_performance(u: FloatArray, Dimensions: dict, Forces: dict) -> Performance:
+    """
+    Measure how far the input and output ports move.
 
     Parameters
     ----------
@@ -142,61 +153,49 @@ def _efficient(u: FloatArray, Dimensions: dict, Forces: dict) -> bool:
         Displacement vector returned by the solver (DOFs,), single combined
         load case.
     Dimensions : dict
-        Dimensions dictionary containing `nelxyz` for mesh sizes.
+        Dimensions dictionary (contains `nelxyz`).
     Forces : dict
-        Forces dictionary with input/output force definitions and norms.
+        Forces dictionary with the input/output force definitions.
 
     Returns
     -------
-    bool
-        True if the mechanism is considered efficient by the heuristic,
-        False otherwise.
+    Performance
+        Mean input and output displacements, and their ratio.
     """
-    nelx: int = Dimensions["nelxyz"][0]
-    nely: int = Dimensions["nelxyz"][1]
-    nelz: int = Dimensions["nelxyz"][2]
+    nelx, nely, nelz = (int(v) for v in Dimensions["nelxyz"])
     grid = StructuredGrid(nelx, nely, max(0, nelz))
 
-    loads_in = preset_format.parse_loads(
-        Forces, "fix", "fiy", "fiz", "fidir", "finorm", grid.is_3d
-    )
-    loads_out = preset_format.parse_loads(
-        Forces, "fox", "foy", "foz", "fodir", "fonorm", grid.is_3d
-    )
-    if not loads_in:
-        return False
+    def mean_travel(*keys: str) -> float | None:
+        """Mean displacement of the ports, signed along each load."""
+        loads = preset_format.parse_loads(Forces, *keys, grid.is_3d)
+        if not loads:
+            return None
+        dofs = [
+            grid.dofs_per_node * grid.node_index(load.x, load.y, load.z) + load.axis
+            for load in loads
+        ]
+        return float(np.mean(u[dofs] * [load.sign for load in loads]))
 
-    def get_disp(load) -> float:
-        """Displacement at the load DOF, signed along the load direction."""
-        dof = grid.dofs_per_node * grid.node_index(load.x, load.y, load.z) + load.axis
-        return float(u[dof]) * load.sign
-
-    if loads_out:
-        total_u_in: float = sum(abs(get_disp(load)) for load in loads_in)
-        total_u_out: float = sum(max(0.0, get_disp(load)) for load in loads_out)
-        return bool(total_u_out > 0.0 and total_u_out / max(total_u_in, 1e-12) >= 0.1)
-
-    # Rigid mechanism: displacement must remain small compared with the size.
-    max_dim: int = max(nelx, nely, max(0, nelz))
-    max_u: float = max(abs(get_disp(load)) for load in loads_in)
-    return bool(max_u <= 0.01 * max_dim)
+    mean_in = mean_travel("fix", "fiy", "fiz", "fidir", "finorm")
+    mean_out = mean_travel("fox", "foy", "foz", "fodir", "fonorm")
+    ratio = None
+    if mean_in is not None and mean_out is not None and abs(mean_in) > 1e-12:
+        ratio = mean_out / mean_in
+    return Performance(mean_in, mean_out, ratio)
 
 
 def analyze(
     xPhys: FloatArray,
-    u: FloatArray,
     Dimensions: dict,
-    Forces: dict,
     progress_callback: Callable[[int], bool] | None = None,
-) -> tuple[bool, bool, bool, bool]:
+) -> tuple[bool, bool, bool]:
     """
     Run a series of quick, independent analyses on a design.
 
-    The function computes four boolean indicators:
+    The function computes three boolean indicators:
     - contains_checkerboard: detection of local checkerboard artifacts
     - is_watertight: whether the solid region is a single connected component
     - is_thresholded: whether the density field is near-binary
-    - is_efficient: heuristic effectiveness of the mechanism movement
 
     The `progress_callback` can be used to interrupt long-running analysis
     (it will be called with increasing step indices and should return True
@@ -206,20 +205,16 @@ def analyze(
     ----------
     xPhys : FloatArray
         Density field produced by the optimizer (can be multi-material).
-    u : FloatArray
-        Displacement field produced by the solver.
     Dimensions : dict
         Dimensions dictionary (contains `nelxyz`).
-    Forces : dict
-        Forces dictionary used to evaluate efficiency.
     progress_callback : callable or None
         Optional callback called with step index; if it returns True the
         analysis will stop early and the partial results will be returned.
 
     Returns
     -------
-    tuple(bool, bool, bool, bool)
-        (contains_checkerboard, is_watertight, is_thresholded, is_efficient)
+    tuple(bool, bool, bool)
+        (contains_checkerboard, is_watertight, is_thresholded)
     """
     xPhys_copy: FloatArray = xPhys.copy()
     if xPhys.ndim == 2:
@@ -231,12 +226,6 @@ def analyze(
         partial(_checkerboard, x),
         partial(_watertight, x),
         partial(_thresholded, xPhys),
-        partial(
-            _efficient,
-            u=u,
-            Dimensions=Dimensions,
-            Forces=Forces,
-        ),
     ]
 
     results: list[bool] = []

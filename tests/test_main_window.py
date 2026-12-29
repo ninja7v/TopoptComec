@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 from PySide6.QtWidgets import QCheckBox
 
+from topoptcomec.core.analyzers import measure_performance
 from topoptcomec.gui.main_window import MainWindow
 
 
@@ -551,12 +552,20 @@ def test_update_optimization_progress(qt_app):
 def test_handle_analysis_finished(qt_app):
     """Test that _handle_analysis_finished updates the analysis widget."""
     window: MainWindow = MainWindow()
-    results: tuple = (True, False, True, False)
+    results: tuple = (True, False, True)
+    dimensions, forces = window.last_params["Dimensions"], window.last_params["Forces"]
+    nelx, nely, nelz = dimensions["nelxyz"]
+    nodes = (nelx + 1) * (nely + 1) * (nelz + 1)
+    window.u = np.random.default_rng(0).random(nodes * (3 if nelz else 2))
     window._handle_analysis_finished(results)
+    expected = measure_performance(window.u, dimensions, forces)
+    assert (
+        window.analysis_widget.input_displacement_result.text()
+        == f"{expected.input_displacement:.3g}"
+    )
     assert window.analysis_widget.checkerboard_result.text() == "yes"
     assert window.analysis_widget.watertight_result.text() == "no"
     assert window.analysis_widget.threshold_result.text() == "yes"
-    assert window.analysis_widget.efficiency_result.text() == "no"
     assert window.footer.create_button.isEnabled()
     window.close()
 

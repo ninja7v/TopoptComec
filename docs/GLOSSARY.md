@@ -186,9 +186,16 @@ Input forces are stored under `Forces["fi*"]`.
 
 A target response location and direction used to evaluate compliant mechanism behavior. Output forces are stored under `Forces["fo*"]`.
 
-### Efficiency
+### Displacement Ratio
 
-A heuristic post-analysis metric computed in `topoptcomec/core/analyzers.py`. It is based on displacement behavior and is used as a quick quality check, not as a rigorous engineering certification.
+Mean output displacement divided by mean input displacement (also called
+geometric advantage), reported by the analysis with both displacements. Each
+displacement is measured along its force direction and averaged over the ports;
+above `1` the mechanism amplifies the motion, and a negative value means the
+output moves the opposite way. Displacements are in length units (elements) and
+belong to the applied forces and artificial springs: in a linear analysis they
+grow with the input force, in a non-linear one they include `load_factor`.
+Rigid structures only report the input displacement.
 
 ## Project-Specific Terms
 
