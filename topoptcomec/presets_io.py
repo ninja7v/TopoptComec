@@ -1,5 +1,5 @@
 # topoptcomec/presets_io.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Locating, layering and saving presets for both the CLI and the GUI.
 #
 # Presets come from up to three layers, merged in increasing precedence:

@@ -1,5 +1,5 @@
 # tests/test_numerics.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Numerical validation of the FEM core: element stiffness matrices against
 # independent Gauss-quadrature integration, sensitivities against finite
 # differences, and solver equivalence.

@@ -20,6 +20,7 @@ Quick map of the repository.
 - `__main__.py`: application entry point (console script target)
 - `exporters.py`: PNG, GIF, STL, VTI, 3MF export (shared by GUI and CLI)
 - `parameter_check.py`: `ParameterCheck` class, parameter validation (shared)
+- `preset_normalization.py`: canonical parameter dictionary used for hashing and comparison (shared by GUI and CLI)
 - `time_estimation.py`: duration of an optimization, before and during the run (shared)
 - `presets_io.py`: preset layers (built-in / per-user / local), merge and user save
 - `result_cache.py`: parameter hash and validated density-field cache (shared by GUI and CLI)
@@ -43,7 +44,7 @@ Quick map of the repository.
 ### `topoptcomec/update/`
 - `service.py`: update check and version comparison
 - `github.py`: GitHub Releases client and release metadata validation
-- `installer.py`: installation detection, verified downloads, git fast-forward updates
+- `installer.py`: installation detection, git fast-forward updates
 - `models.py`, `errors.py`, `transport.py`: shared data types, typed errors, stdlib HTTP transport
 
 ### `topoptcomec/cli/`
@@ -81,7 +82,7 @@ Quick map of the repository.
 - `tests/test_widgets.py`: widget behavior
 - `tests/test_workers.py`: worker behavior
 - `tests/test_main.py`: entry-point dispatch (GUI vs CLI)
-- `tests/test_update.py`: version checks, transport, verified downloads, git installation, CLI, and GUI update flow
+- `tests/test_update.py`: version checks, transport, git installation, CLI, and GUI update flow
 - `tests/conftest.py`: shared fixtures
 - `tests/presets_test.json`: preset fixture data
 - `tests/references/`: result references (`regenerate_references.py` rebuilds them after intentional numerical changes)

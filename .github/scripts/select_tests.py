@@ -1,5 +1,5 @@
 # .github/scripts/select_tests.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Decide which CI checks and test files a change needs.
 #
 # Reads changed paths (one per line) on stdin and prints GitHub Actions

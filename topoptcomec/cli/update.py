@@ -1,5 +1,5 @@
 # topoptcomec/cli/update.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # ``topoptcomec update`` command.
 
 from __future__ import annotations

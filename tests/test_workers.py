@@ -1,5 +1,5 @@
 # tests/test_workers.py
-# MIT License - Copyright (c) 2025 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Tests for the workers.
 
 import numpy as np

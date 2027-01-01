@@ -1,5 +1,5 @@
 # topoptcomec/time_estimation.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Estimate the duration of an optimization, before and during the run.
 #
 # Before the run, a formula fitted on a reference computer gives a duration.

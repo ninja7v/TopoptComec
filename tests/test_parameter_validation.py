@@ -1,5 +1,5 @@
 # tests/test_parameter_validation.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Tests for parameter validation and scaling logic.
 
 from unittest.mock import patch

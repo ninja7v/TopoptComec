@@ -1,24 +1,14 @@
 # topoptcomec/update/models.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Data structures shared by the CLI, the GUI, and the update service.
 
 from __future__ import annotations
 
 import enum
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from packaging.version import Version
-
-
-@dataclass(frozen=True)
-class ReleaseAsset:
-    """A downloadable file attached to a GitHub release."""
-
-    name: str
-    url: str
-    size: int
-    sha256: str | None = None
 
 
 @dataclass(frozen=True)
@@ -32,7 +22,6 @@ class ReleaseInfo:
     page_url: str
     published_at: str | None = None
     prerelease: bool = False
-    assets: tuple[ReleaseAsset, ...] = field(default_factory=tuple)
 
 
 class UpdateStatus(enum.Enum):

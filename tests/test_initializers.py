@@ -1,5 +1,5 @@
 # tests/test_initializers.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Tests for the initializers.
 
 import numpy as np

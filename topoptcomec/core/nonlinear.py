@@ -1,5 +1,5 @@
 # topoptcomec/core/nonlinear.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Geometrically non-linear finite element solver for large displacements.
 
 from __future__ import annotations

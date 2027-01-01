@@ -1,5 +1,5 @@
 # topoptcomec/ui/workers.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # QThread worker for running optimizers and displacements in the background.
 
 """
@@ -195,7 +195,7 @@ class UpdateCheckWorker(QThread):
 
 
 class UpdateInstallWorker(QThread):
-    """Downloads and installs an update off the GUI thread."""
+    """Installs an update off the GUI thread."""
 
     progressChanged = Signal(int, str)
     installed = Signal(object)

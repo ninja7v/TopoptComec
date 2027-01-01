@@ -1,5 +1,5 @@
 # tests/test_result_cache.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Tests for the result cache validation helpers.
 
 import numpy as np

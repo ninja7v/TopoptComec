@@ -1,5 +1,5 @@
 # topoptcomec/ui/widgets.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Custom PySide6 widgets for the TopoptComec UI.
 
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QSize, Qt, Signal

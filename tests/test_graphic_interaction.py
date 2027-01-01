@@ -1,8 +1,9 @@
 # tests/test_graphic_interaction.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Tests for the interactive overlay repositioning (2D, keyboard-driven).
 
 import pytest
+import pyvista as pv
 
 from topoptcomec.gui.main_window import MainWindow
 
@@ -264,6 +265,7 @@ def test_selection_survives_replot(qt_app):
     window.close()
 
 
+@pytest.mark.skipif(pv.OFF_SCREEN, reason="off-screen plotters have no interactor")
 def test_setup_interactive_overlay_tools_is_idempotent(qt_app):
     """Calling _setup_interactive_overlay_tools twice does not double-register."""
     window = _make_window(qt_app)
@@ -276,6 +278,7 @@ def test_setup_interactive_overlay_tools_is_idempotent(qt_app):
     window.close()
 
 
+@pytest.mark.skipif(pv.OFF_SCREEN, reason="off-screen plotters have no interactor")
 def test_arrow_keys_clear_default_zoom_bindings(qt_app):
     """PyVista's default zoom_camera on Up/Down must be cleared by our setup."""
     window = _make_window(qt_app)

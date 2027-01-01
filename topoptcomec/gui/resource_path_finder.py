@@ -1,5 +1,5 @@
 # topoptcomec/ui/resource_path_finder.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Resource path finder.
 
 from __future__ import annotations

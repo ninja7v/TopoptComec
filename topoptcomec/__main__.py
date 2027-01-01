@@ -1,5 +1,5 @@
 # topoptcomec/__main__.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Entry point for TopoptComec when invoked as a module or via console script.
 
 from __future__ import annotations

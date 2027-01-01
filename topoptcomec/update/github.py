@@ -1,5 +1,5 @@
 # topoptcomec/update/github.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # GitHub Releases API client and release metadata validation.
 
 from __future__ import annotations
@@ -13,20 +13,15 @@ from packaging.version import InvalidVersion, Version
 
 from ..version import __version__
 from .errors import ReleaseMetadataError, VersionError
-from .models import ReleaseAsset, ReleaseInfo
+from .models import ReleaseInfo
 from .transport import Transport, UrllibTransport
 
 #: GitHub repository used for update checks.
 REPOSITORY = "ninja7v/TopoptComec"
 #: Official endpoint for the latest stable release.
 LATEST_RELEASE_URL = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
-#: Hosts allowed to serve release metadata and artifacts.
-TRUSTED_HOSTS = frozenset(
-    {"api.github.com", "github.com", "objects.githubusercontent.com"}
-)
 #: Only tags made of these characters are accepted (they are also passed to git).
 TAG_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
-_DIGEST_PATTERN = re.compile(r"^sha256:([0-9a-fA-F]{64})$")
 _DEFAULT_TIMEOUT = 15.0
 
 
@@ -134,7 +129,6 @@ def parse_release(payload: object, *, repository: str = REPOSITORY) -> ReleaseIn
             "only stable releases are used for updates."
         )
 
-    assets = tuple(_parse_asset(item) for item in _require_list(payload, "assets"))
     return ReleaseInfo(
         tag=tag,
         version=version,
@@ -143,7 +137,6 @@ def parse_release(payload: object, *, repository: str = REPOSITORY) -> ReleaseIn
         page_url=_release_page_url(payload, repository, tag),
         published_at=_optional_str(payload, "published_at"),
         prerelease=False,
-        assets=assets,
     )
 
 
@@ -178,57 +171,6 @@ def parse_version_tag(value: str) -> Version:
         raise VersionError(f"Invalid version string: {value!r}") from error
 
 
-def _parse_asset(item: object) -> ReleaseAsset:
-    """Validate one asset entry."""
-    if not isinstance(item, dict):
-        raise ReleaseMetadataError("Release asset metadata is not a JSON object.")
-    name = _require_str(item, "name")
-    if "/" in name or "\\" in name or name in {".", ".."}:
-        raise ReleaseMetadataError(f"Release asset name {name!r} is unsafe.")
-    url = _require_str(item, "browser_download_url")
-    validate_download_url(url)
-
-    size = item.get("size", 0)
-    if not isinstance(size, int) or isinstance(size, bool) or size < 0:
-        raise ReleaseMetadataError(f"Release asset {name!r} has an invalid size.")
-
-    digest = item.get("digest")
-    sha256: str | None = None
-    if isinstance(digest, str):
-        match = _DIGEST_PATTERN.match(digest)
-        if match is None:
-            raise ReleaseMetadataError(
-                f"Release asset {name!r} has an unsupported digest format."
-            )
-        sha256 = match.group(1).lower()
-    elif digest is not None:
-        raise ReleaseMetadataError(f"Release asset {name!r} has an invalid digest.")
-
-    return ReleaseAsset(name=name, url=url, size=size, sha256=sha256)
-
-
-def validate_download_url(url: str) -> None:
-    """Reject download URLs that are not HTTPS or not on a trusted host.
-
-    Parameters
-    ----------
-    url : str
-        Download URL taken from release metadata.
-
-    Raises
-    ------
-    ReleaseMetadataError
-        If the URL is not a trusted HTTPS URL.
-    """
-    parsed = urlsplit(url)
-    if parsed.scheme != "https":
-        raise ReleaseMetadataError(f"Update URL is not HTTPS: {url!r}")
-    if parsed.hostname not in TRUSTED_HOSTS:
-        raise ReleaseMetadataError(f"Update URL host is not trusted: {url!r}")
-    if not parsed.path:
-        raise ReleaseMetadataError(f"Update URL has no path: {url!r}")
-
-
 def _release_page_url(payload: Mapping[str, object], repository: str, tag: str) -> str:
     """Return a validated release page URL, falling back to a canonical one."""
     canonical = f"https://github.com/{repository}/releases/tag/{quote(tag)}"
@@ -258,11 +200,3 @@ def _optional_str(payload: Mapping[str, object], key: str) -> str | None:
     """Return an optional string field, or None when absent."""
     value = payload.get(key)
     return value if isinstance(value, str) else None
-
-
-def _require_list(payload: Mapping[str, object], key: str) -> list[object]:
-    """Return a required list field."""
-    value = payload.get(key, [])
-    if not isinstance(value, list):
-        raise ReleaseMetadataError(f"Release metadata field {key!r} is not a list.")
-    return value

@@ -1,5 +1,5 @@
 # topoptcomec/ui/parameter_manager.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Manage parameters (json file to UI, comparison, ...).
 
 import copy

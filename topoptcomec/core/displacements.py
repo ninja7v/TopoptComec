@@ -1,5 +1,5 @@
 # topoptcomec/core/displacements.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Linear displacement computation.
 
 from __future__ import annotations

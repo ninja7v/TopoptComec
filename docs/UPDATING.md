@@ -83,7 +83,7 @@ To update a checkout manually:
 
 ```bash
 git fetch --tags origin
-git checkout v4.0
+git checkout v5.0
 uv sync
 ```
 
@@ -113,15 +113,8 @@ running executable. The CLI and GUI explain how to update manually:
 
 ## Safety and failures
 
-- Downloads require HTTPS and trusted GitHub hosts, are written to a temporary
-  `.part` file, and are moved into place only after the SHA-256 digest
-  published with the release matches. Artifacts without a published digest are
-  not treated as verified.
-- A checksum mismatch or interrupted download discards the partial file and
-  leaves the existing installation untouched.
-- A digest published alongside the release detects corruption. It is not a
-  cryptographic signature: the updater does not claim that a release is
-  authenticated.
+- The updater never downloads release files: it only reads the release
+  information from GitHub over HTTPS and, for a git checkout, runs `git`.
 - The CLI prints recovery instructions after a failed installation. The GUI
   keeps working and lets you retry or open the release page.
 - Update checks are only performed when you run `topoptcomec update` or open

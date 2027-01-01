@@ -1,5 +1,5 @@
 # topoptcomec/core/grid.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Structured grid: the single source of truth for element/node ordering.
 
 from __future__ import annotations

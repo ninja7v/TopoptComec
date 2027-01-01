@@ -1,5 +1,5 @@
 # topoptcomec/ui/plotting.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Plotting class (PyVista backend).
 
 import os

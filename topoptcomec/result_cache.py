@@ -1,5 +1,5 @@
 # topoptcomec/result_cache.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Result cache shared by the CLI and the GUI.
 #
 # A cached density field is only reused when it was produced with the exact

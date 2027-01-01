@@ -1,5 +1,5 @@
 # tests/test_ci_selection.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Tests for the CI test selection (.github/scripts/select_tests.py).
 
 import importlib.util

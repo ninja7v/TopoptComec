@@ -1,5 +1,5 @@
 # topoptcomec/ui/icons.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Icon management.
 
 from __future__ import annotations

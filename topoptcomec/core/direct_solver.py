@@ -1,5 +1,5 @@
 # topoptcomec/core/direct_solver.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Sparse direct factorisation of symmetric stiffness matrices.
 
 from __future__ import annotations

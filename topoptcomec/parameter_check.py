@@ -1,5 +1,5 @@
 # topoptcomec/parameter_check.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Check input parameters.
 
 import numpy as np

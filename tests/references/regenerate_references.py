@@ -1,5 +1,5 @@
 # tests/references/regenerate_references.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Regenerate the .npz reference files used by the regression tests.
 #
 # Run from the repository root whenever an intentional numerical change is

@@ -1,5 +1,5 @@
 # tests/test_stress.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Tests for the von Mises stress.
 
 import numpy as np

@@ -1,5 +1,5 @@
 # topoptcomec/preset_normalization.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Normalize preset dictionaries before comparing them or hashing them for the
 # result cache. The GUI and the CLI must agree on this normalization, otherwise
 # a result produced by one cannot be reused by the other.

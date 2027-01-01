@@ -1,5 +1,5 @@
 # topoptcomec/update/errors.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Errors raised by the update service.
 
 from __future__ import annotations
@@ -23,14 +23,6 @@ class RateLimitError(NetworkError):
 
 class ReleaseMetadataError(UpdateError):
     """The release metadata is missing, malformed, or untrusted."""
-
-
-class DownloadError(UpdateError):
-    """An update artifact could not be downloaded."""
-
-
-class ChecksumError(DownloadError):
-    """A downloaded artifact failed or lacked an integrity check."""
 
 
 class InstallationError(UpdateError):

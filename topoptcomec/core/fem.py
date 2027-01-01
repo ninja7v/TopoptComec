@@ -1,5 +1,5 @@
 # topoptcomec/core/fem.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Finite Element Method (FEM) class for topology optimization.
 
 from __future__ import annotations

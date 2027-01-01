@@ -1,5 +1,5 @@
 # tests/test_nonlinear.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Numerical validation of the geometrically non-linear solver: tangent
 # consistency, linear limit, adjoint sensitivities against finite differences,
 # load control and the non-linear optimization loop.

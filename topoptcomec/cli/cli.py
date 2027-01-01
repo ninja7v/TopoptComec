@@ -1,5 +1,5 @@
 # topoptcomec/cli.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # CLI entry point of TopoptComec.
 
 from __future__ import annotations

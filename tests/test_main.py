@@ -1,5 +1,5 @@
 # tests/test_main.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Tests for application startup configuration.
 
 from topoptcomec.__main__ import _configure_qt_platform

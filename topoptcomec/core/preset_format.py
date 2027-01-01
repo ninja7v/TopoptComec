@@ -1,5 +1,5 @@
 # topoptcomec/core/preset_format.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Adapter between the legacy preset/GUI dictionary format and the typed
 # problem model (app.core.model). All glyph parsing ("←", "↑", "◯", "-")
 # is quarantined here: no other core module may interpret UI symbols.

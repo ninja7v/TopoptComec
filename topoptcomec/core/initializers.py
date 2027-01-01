@@ -1,5 +1,5 @@
 # topoptcomec/core/initializers.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Material initializers.
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 # topoptcomec/ui/main_window.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Main window for the TopoptComec application using PySide6.
 
 import math

@@ -1,5 +1,5 @@
 # topoptcomec/update/transport.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Minimal HTTP transport used by the update service.
 #
 # Only the standard library is used so the service works without PySide6 and
@@ -11,7 +11,7 @@ import http.client
 import urllib.error
 import urllib.request
 from collections.abc import Mapping
-from typing import BinaryIO, Protocol
+from typing import Protocol
 
 from .errors import NetworkError, RateLimitError, ReleaseMetadataError
 
@@ -29,9 +29,6 @@ class Transport(Protocol):
         self, url: str, timeout: float, headers: Mapping[str, str] | None = None
     ) -> tuple[int, Mapping[str, str], bytes]:
         """Fetch a URL and return status, headers, and body."""
-
-    def open_stream(self, url: str, timeout: float) -> BinaryIO:
-        """Open a URL for streaming download."""
 
 
 class UrllibTransport:
@@ -54,20 +51,6 @@ class UrllibTransport:
             raise NetworkError(f"Could not reach {url}: {error}") from error
         except http.client.HTTPException as error:
             raise NetworkError(f"Invalid HTTP response from {url}: {error}") from error
-
-    def open_stream(self, url: str, timeout: float) -> BinaryIO:
-        """Open a URL for streaming download."""
-        request = urllib.request.Request(
-            url, headers={"User-Agent": "TopoptComec-updater"}
-        )
-        try:
-            return urllib.request.urlopen(request, timeout=timeout)
-        except urllib.error.HTTPError as error:
-            typed = _http_error(error)
-            error.close()
-            raise typed from error
-        except (urllib.error.URLError, TimeoutError, OSError) as error:
-            raise NetworkError(f"Could not download {url}: {error}") from error
 
 
 def _http_error(error: urllib.error.HTTPError) -> NetworkError:

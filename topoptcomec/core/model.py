@@ -1,5 +1,5 @@
 # topoptcomec/core/model.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Typed problem definition: loads, supports and geometric regions.
 
 from __future__ import annotations

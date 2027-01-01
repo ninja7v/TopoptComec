@@ -1,11 +1,10 @@
 # tests/test_update.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Tests for the complete update mechanism (service, transport, installer,
 # CLI, and GUI), kept in one place so shared helpers stay together.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import subprocess
 import sys
@@ -32,15 +31,12 @@ from topoptcomec.cli.update import (
 )
 from topoptcomec.gui.main_window import MainWindow
 from topoptcomec.update import (
-    ChecksumError,
-    DownloadError,
     GithubReleaseClient,
     Installation,
     InstallationError,
     InstallationKind,
     NetworkError,
     RateLimitError,
-    ReleaseAsset,
     ReleaseInfo,
     ReleaseMetadataError,
     UpdateCheck,
@@ -52,7 +48,6 @@ from topoptcomec.update import (
     check_for_update,
     detect_installation,
     determine_status,
-    download_asset,
     install_update,
     parse_version_tag,
 )
@@ -90,9 +85,6 @@ class FakeTransport:
             body = json.dumps(self.payload).encode("utf-8")
         return self.status, {}, body
 
-    def open_stream(self, url: str, timeout: float) -> object:
-        raise AssertionError("downloads are not expected in these tests")
-
 
 def release_payload(**overrides: object) -> dict:
     """Return a valid GitHub release payload."""
@@ -104,17 +96,6 @@ def release_payload(**overrides: object) -> dict:
         "published_at": "2026-10-01T10:00:00Z",
         "draft": False,
         "prerelease": False,
-        "assets": [
-            {
-                "name": "TopoptComec-3.1-linux-x86_64.zip",
-                "browser_download_url": (
-                    "https://github.com/ninja7v/TopoptComec/releases/download/"
-                    "v3.1/TopoptComec-3.1-linux-x86_64.zip"
-                ),
-                "size": 1024,
-                "digest": "sha256:" + "a" * 64,
-            }
-        ],
     }
     payload.update(overrides)
     return payload
@@ -182,10 +163,6 @@ def test_check_reports_available_update_with_release_details():
     assert check.release.name == "TopoptComec v3.1"
     assert "Faster optimizer" in check.release.notes
     assert check.release.page_url.endswith("/releases/tag/v3.1")
-    assert len(check.release.assets) == 1
-    asset = check.release.assets[0]
-    assert asset.size == 1024
-    assert asset.sha256 == "a" * 64
 
 
 def test_check_reports_up_to_date_for_same_version():
@@ -290,74 +267,6 @@ def test_invalid_version_in_tag_is_rejected():
     """A syntactically safe but non-version tag is rejected."""
     with pytest.raises(VersionError):
         checked(release_payload(tag_name="release-latest"))
-
-
-@pytest.mark.parametrize(
-    "payload",
-    [
-        release_payload(tag_name=None),
-        release_payload(assets="none"),
-        release_payload(assets=[None]),
-        release_payload(assets=[{"browser_download_url": "https://github.com/x"}]),
-        release_payload(
-            assets=[
-                {
-                    "name": "../escape.zip",
-                    "browser_download_url": "https://github.com/x.zip",
-                    "size": 1,
-                }
-            ]
-        ),
-        release_payload(
-            assets=[
-                {
-                    "name": "x.zip",
-                    "browser_download_url": "http://github.com/x.zip",
-                    "size": 1,
-                }
-            ]
-        ),
-        release_payload(
-            assets=[
-                {
-                    "name": "x.zip",
-                    "browser_download_url": "https://evil.example/x.zip",
-                    "size": 1,
-                }
-            ]
-        ),
-        release_payload(
-            assets=[
-                {
-                    "name": "x.zip",
-                    "browser_download_url": "https://github.com/x.zip",
-                    "size": -1,
-                }
-            ]
-        ),
-        release_payload(
-            assets=[
-                {
-                    "name": "x.zip",
-                    "browser_download_url": "https://github.com/x.zip",
-                    "size": 1,
-                    "digest": "md5:abcd",
-                }
-            ]
-        ),
-    ],
-)
-def test_malformed_or_untrusted_asset_metadata_is_rejected(payload: dict):
-    """Incomplete or untrusted asset metadata is never accepted."""
-    with pytest.raises(ReleaseMetadataError):
-        checked(payload)
-
-
-def test_release_without_assets_is_valid():
-    """Releases are allowed to publish no artifacts; plans explain the rest."""
-    check = checked(release_payload(assets=[]))
-    assert check.update_available
-    assert check.release.assets == ()
 
 
 def test_client_rejects_non_positive_timeout():
@@ -468,66 +377,7 @@ def test_connection_failures_map_to_network_error(monkeypatch, error):
         UrllibTransport().get_json("https://api.github.com/x", timeout=5)
 
 
-def test_open_stream_returns_download_response(monkeypatch):
-    """Downloads use the same transport and expose the response stream."""
-    response = FakeResponse(b"artifact")
-    install_urlopen(monkeypatch, response)
-
-    stream = UrllibTransport().open_stream("https://github.com/x.zip", timeout=5)
-
-    assert stream.read() == b"artifact"
-    stream.close()
-    assert response.closed
-
-
-def test_open_stream_maps_download_errors(monkeypatch):
-    """Download HTTP errors become typed network errors."""
-    install_urlopen(monkeypatch, urllib.error.URLError("offline"))
-    with pytest.raises(NetworkError):
-        UrllibTransport().open_stream("https://github.com/x.zip", timeout=5)
-
-
-# --- Verified downloads and safe installation ---
-
-
-class FakeStream:
-    """Stream that can fail after a number of reads."""
-
-    def __init__(self, chunks: list[bytes], error_after: int | None = None) -> None:
-        self._chunks = chunks
-        self._index = 0
-        self._error_after = error_after
-        self.was_closed = False
-
-    def read(self, size: int = -1) -> bytes:
-        if self._error_after is not None and self._index >= self._error_after:
-            raise OSError("connection reset")
-        if self._index >= len(self._chunks):
-            return b""
-        chunk = self._chunks[self._index]
-        self._index += 1
-        return chunk
-
-    def close(self) -> None:
-        self.was_closed = True
-
-
-class FakeDownloadTransport:
-    """Download transport backed by in-memory chunks."""
-
-    def __init__(self, chunks: list[bytes], error_after: int | None = None) -> None:
-        self.chunks = chunks
-        self.error_after = error_after
-        self.opened: list[tuple[str, float]] = []
-        self.stream: FakeStream | None = None
-
-    def get_json(self, url, timeout, headers=None):  # pragma: no cover - unused
-        raise AssertionError("metadata requests are not expected")
-
-    def open_stream(self, url: str, timeout: float) -> FakeStream:
-        self.opened.append((url, timeout))
-        self.stream = FakeStream(self.chunks, self.error_after)
-        return self.stream
+# --- Safe installation ---
 
 
 def make_installer_check(
@@ -542,7 +392,6 @@ def make_installer_check(
         name=f"TopoptComec {latest}",
         notes="notes",
         page_url=f"https://github.com/ninja7v/TopoptComec/releases/tag/{tag}",
-        assets=(),
     )
     return UpdateCheck(
         installed_version=Version(installed),
@@ -550,155 +399,6 @@ def make_installer_check(
         status=status,
         release=release,
     )
-
-
-def make_asset(content: bytes, *, digest: str | None = None, size: int | None = None):
-    return ReleaseAsset(
-        name="TopoptComec-update.zip",
-        url=(
-            "https://github.com/ninja7v/TopoptComec/releases/download/"
-            "v2.0.0/TopoptComec-update.zip"
-        ),
-        size=len(content) if size is None else size,
-        sha256=digest,
-    )
-
-
-# --- Downloads -----------------------------------------------------------
-
-
-def test_download_verifies_and_stores_artifact(tmp_path):
-    """A verified download is moved into place atomically."""
-    content = b"verified update payload"
-    digest = hashlib.sha256(content).hexdigest()
-    progress: list[tuple[int, str]] = []
-    transport = FakeDownloadTransport([content[:8], content[8:]])
-
-    target = download_asset(
-        make_asset(content, digest=digest),
-        tmp_path / "staging",
-        transport=transport,
-        progress=lambda percent, message: progress.append((percent, message)),
-    )
-
-    assert target.read_bytes() == content
-    assert not (tmp_path / "staging" / "TopoptComec-update.zip.part").exists()
-    assert progress[-1][0] == 100
-    assert target.parent == tmp_path / "staging"
-    assert transport.stream is not None and transport.stream.was_closed
-
-
-def test_download_rejects_checksum_mismatch_and_keeps_old_file(tmp_path):
-    """A corrupt download never replaces an existing artifact."""
-    staging = tmp_path / "staging"
-    staging.mkdir()
-    existing = staging / "TopoptComec-update.zip"
-    existing.write_bytes(b"old working version")
-    content = b"tampered payload"
-    transport = FakeDownloadTransport([content])
-
-    with pytest.raises(ChecksumError):
-        download_asset(
-            make_asset(content, digest="0" * 64),
-            staging,
-            transport=transport,
-        )
-
-    assert existing.read_bytes() == b"old working version"
-    assert not (staging / "TopoptComec-update.zip.part").exists()
-
-
-def test_download_requires_published_digest(tmp_path):
-    """Artifacts without a published digest are not treated as verified."""
-    with pytest.raises(ChecksumError):
-        download_asset(
-            make_asset(b"payload", digest=None),
-            tmp_path,
-            transport=FakeDownloadTransport([b"payload"]),
-        )
-
-
-def test_download_handles_interrupted_transfer(tmp_path):
-    """An interrupted transfer is reported and leaves no partial file."""
-    content = b"interrupted payload"
-    digest = hashlib.sha256(content).hexdigest()
-    transport = FakeDownloadTransport([content[:5]], error_after=1)
-
-    with pytest.raises(DownloadError):
-        download_asset(
-            make_asset(content, digest=digest),
-            tmp_path,
-            transport=transport,
-        )
-
-    assert list(tmp_path.iterdir()) == []
-
-
-def test_download_detects_incomplete_file(tmp_path):
-    """A short download that matches the digest length but not size fails."""
-    content = b"short"
-    digest = hashlib.sha256(content).hexdigest()
-    with pytest.raises(DownloadError):
-        download_asset(
-            make_asset(content, digest=digest, size=999),
-            tmp_path,
-            transport=FakeDownloadTransport([content]),
-        )
-    assert list(tmp_path.iterdir()) == []
-
-
-def test_download_rejects_untrusted_url(tmp_path):
-    """Non-HTTPS or foreign hosts are refused before any request."""
-    asset = ReleaseAsset(
-        name="update.zip",
-        url="https://evil.example/update.zip",
-        size=1,
-        sha256="a" * 64,
-    )
-    transport = FakeDownloadTransport([b"x"])
-    with pytest.raises(ReleaseMetadataError, match="not trusted"):
-        download_asset(asset, tmp_path, transport=transport)
-    assert transport.opened == []
-
-
-def test_download_rejects_untrusted_redirect(tmp_path):
-    """A redirect away from trusted hosts is refused before reading."""
-    content = b"payload"
-
-    class RedirectingTransport(FakeDownloadTransport):
-        def open_stream(self, url: str, timeout: float) -> FakeStream:
-            stream = super().open_stream(url, timeout)
-            stream.geturl = lambda: "https://evil.example/update.zip"  # type: ignore[attr-defined]
-            return stream
-
-    with pytest.raises(ReleaseMetadataError, match="not trusted"):
-        download_asset(
-            make_asset(content, digest=hashlib.sha256(content).hexdigest()),
-            tmp_path,
-            transport=RedirectingTransport([content]),
-        )
-    assert list(tmp_path.iterdir()) == []
-
-
-def test_download_does_not_touch_user_data(tmp_path):
-    """Only the staging directory is written."""
-    user_dir = tmp_path / "user"
-    results = user_dir / "results" / "Bridge"
-    results.mkdir(parents=True)
-    result_file = results / "Bridge.png"
-    result_file.write_bytes(b"precious result")
-    presets = user_dir / "presets.json"
-    presets.write_text('{"Mine": {}}', encoding="utf-8")
-
-    content = b"payload"
-    download_asset(
-        make_asset(content, digest=hashlib.sha256(content).hexdigest()),
-        user_dir / "updates",
-        transport=FakeDownloadTransport([content]),
-    )
-
-    assert result_file.read_bytes() == b"precious result"
-    assert presets.read_text(encoding="utf-8") == '{"Mine": {}}'
 
 
 # --- Installation plans --------------------------------------------------

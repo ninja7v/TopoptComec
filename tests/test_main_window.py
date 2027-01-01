@@ -1,11 +1,12 @@
 # tests/test_main_window.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Tests for the main window.
 
 from unittest.mock import patch
 
 import numpy as np
 import pytest
+import pyvista as pv
 from PIL import Image
 from PySide6.QtWidgets import QCheckBox
 
@@ -525,6 +526,7 @@ def test_style_plot_default(qt_app):
     window.close()
 
 
+@pytest.mark.skipif(pv.OFF_SCREEN, reason="off-screen plotters have no interactor")
 def test_update_camera_uses_non_rotating_2d_style(qt_app):
     """2D plots use image interaction while 3D plots retain trackball rotation."""
     window: MainWindow = MainWindow()

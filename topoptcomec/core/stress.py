@@ -1,5 +1,5 @@
 # topoptcomec/core/stress.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Von Mises stress of a finished design.
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 # topoptcomec/ui/themes.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Stylesheets for the Light and Dark themes.
 #
 # Design: "technical workstation" aesthetic.

@@ -1,5 +1,5 @@
 # topoptcomec/core/post_processing.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
 # Post-processing utilities for topology optimization results.
 
 from __future__ import annotations

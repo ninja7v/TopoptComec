@@ -1,6 +1,6 @@
 # topoptcomec/update/installer.py
-# MIT License - Copyright (c) 2025-2026 Luc Prevost
-# Installation detection, verified downloads, and safe update installation.
+# MIT License - Copyright (c) 2025-2027 Luc Prevost
+# Installation detection and safe update installation.
 #
 # The updater only ever acts on a git checkout without unrelated local changes.
 # Changes under results/ never block an update: tracked result changes are
@@ -12,10 +12,7 @@
 
 from __future__ import annotations
 
-import hashlib
-import http.client
 import json
-import os
 import subprocess
 import sys
 from collections.abc import Callable
@@ -23,32 +20,21 @@ from pathlib import Path, PurePosixPath
 
 from ..version import __version__
 from .errors import (
-    ChecksumError,
-    DownloadError,
     InstallationError,
-    UpdateError,
 )
-from .github import parse_version_tag, validate_download_url
+from .github import parse_version_tag
 from .models import (
     Installation,
     InstallationKind,
-    ReleaseAsset,
     UpdateCheck,
     UpdatePlan,
     UpdateResult,
 )
-from .transport import Transport, UrllibTransport
 
 #: Progress callback: (percent 0-100, human-readable stage).
 ProgressCallback = Callable[[int, str], None]
 
-#: Upper bound for a single update artifact, as a guard against hostile metadata.
-MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024 * 1024
-
-#: Directory (inside the user's home) where manually downloaded updates land.
-UPDATE_STAGING_DIR = Path.home() / ".topoptcomec" / "updates"
 _GIT_TIMEOUT = 120
-_DOWNLOAD_CHUNK = 64 * 1024
 _RESULTS_DIRECTORY = "results"
 _RESULTS_STASH_MESSAGE = "TopoptComec update: custom preset results"
 
@@ -242,125 +228,6 @@ def install_update(
             f"{check.release.page_url}."
         )
     return _update_git_checkout(repository, check, progress)
-
-
-def download_asset(
-    asset: ReleaseAsset,
-    destination_dir: Path,
-    *,
-    transport: Transport | None = None,
-    timeout: float = 60.0,
-    progress: ProgressCallback | None = None,
-) -> Path:
-    """Download and verify a release asset.
-
-    The file is written to a temporary ``.part`` file, hashed while it
-    streams, and only moved into place after the SHA-256 digest published
-    with the release matches. An artifact without a digest is never treated
-    as verified.
-
-    Parameters
-    ----------
-    asset : ReleaseAsset
-        Asset metadata from the GitHub API.
-    destination_dir : Path
-        Directory in which to store the verified artifact.
-    transport : Transport | None
-        HTTP transport; the standard-library one is used when omitted.
-    timeout : float
-        Download timeout in seconds.
-    progress : ProgressCallback | None
-        Called with a percentage and a stage description.
-
-    Returns
-    -------
-    Path
-        Path to the verified artifact.
-
-    Raises
-    ------
-    ChecksumError
-        If no SHA-256 digest is published or the digest does not match.
-    DownloadError
-        If the download is interrupted, incomplete, or too large.
-    ReleaseMetadataError
-        If the download URL is not trusted.
-    """
-    validate_download_url(asset.url)
-    if not asset.sha256:
-        raise ChecksumError(
-            f"No SHA-256 digest is published for {asset.name!r}; refusing to "
-            "treat the download as verified."
-        )
-    if not asset.name or Path(asset.name).name != asset.name:
-        raise DownloadError(f"Invalid update artifact name: {asset.name!r}")
-
-    try:
-        destination_dir.mkdir(parents=True, exist_ok=True)
-    except OSError as error:
-        raise DownloadError(
-            f"Could not create the download directory {destination_dir}: {error}"
-        ) from error
-    target = destination_dir / asset.name
-    partial = destination_dir / f"{asset.name}.part"
-    _remove_if_exists(partial)
-
-    client = transport or UrllibTransport()
-    digest = hashlib.sha256()
-    downloaded = 0
-    _report(progress, 0, f"Downloading {asset.name}...")
-    try:
-        stream = client.open_stream(asset.url, timeout)
-        try:
-            final_url = getattr(stream, "geturl", lambda: asset.url)()
-            if final_url:
-                validate_download_url(final_url)
-            with open(partial, "wb") as handle:
-                while True:
-                    chunk = stream.read(_DOWNLOAD_CHUNK)
-                    if not chunk:
-                        break
-                    downloaded += len(chunk)
-                    if downloaded > MAX_DOWNLOAD_BYTES:
-                        raise DownloadError(
-                            f"{asset.name!r} exceeds the maximum download size."
-                        )
-                    digest.update(chunk)
-                    handle.write(chunk)
-                    _report(
-                        progress,
-                        _percent(downloaded, asset.size),
-                        f"Downloading {asset.name}...",
-                    )
-        finally:
-            stream.close()
-    except UpdateError:
-        _remove_if_exists(partial)
-        raise
-    except (OSError, http.client.HTTPException) as error:
-        _remove_if_exists(partial)
-        raise DownloadError(f"Download of {asset.name!r} failed: {error}") from error
-
-    if asset.size and downloaded != asset.size:
-        _remove_if_exists(partial)
-        raise DownloadError(
-            f"Download of {asset.name!r} is incomplete "
-            f"({downloaded} of {asset.size} bytes)."
-        )
-    if digest.hexdigest() != asset.sha256:
-        _remove_if_exists(partial)
-        raise ChecksumError(
-            f"SHA-256 mismatch for {asset.name!r}; the update was discarded."
-        )
-    try:
-        os.replace(partial, target)
-    except OSError as error:
-        _remove_if_exists(partial)
-        raise DownloadError(
-            f"Could not store the verified update {asset.name!r}: {error}"
-        ) from error
-    _report(progress, 100, f"Verified {asset.name}.")
-    return target
 
 
 def _update_git_checkout(
@@ -701,33 +568,15 @@ def _distribution_installed() -> bool:
     return True
 
 
-def _percent(downloaded: int, total: int) -> int:
-    """Return a bounded download percentage."""
-    if total <= 0:
-        return 0
-    return min(99, int(downloaded * 100 / total))
-
-
 def _report(progress: ProgressCallback | None, percent: int, message: str) -> None:
     """Invoke a progress callback when one was supplied."""
     if progress is not None:
         progress(percent, message)
 
 
-def _remove_if_exists(path: Path) -> None:
-    """Delete a partially downloaded file, ignoring a missing file."""
-    try:
-        path.unlink()
-    except FileNotFoundError:
-        pass
-
-
 __all__ = [
-    "MAX_DOWNLOAD_BYTES",
-    "UPDATE_STAGING_DIR",
     "ProgressCallback",
     "build_plan",
     "detect_installation",
-    "download_asset",
     "install_update",
 ]
